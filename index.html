@@ -162,67 +162,83 @@ h2 .req{color:var(--muted);font-weight:400}
 <script>
 const BRAND    = { glyph:"⌣", name:"FRONTALIER", sub:"CONSEIL" };
 const CALENDLY = "https://calendly.com/esprraphael/strategie-de-reussite-en-tant-que-frontalier-suisse";
+// Agenda du closer pour les prospects chauds (appel gratuit). Vide tant qu'il n'est pas fourni :
+// le prospect chaud laisse alors son numéro et il est rappelé.
+const CLOSER_CAL = "";
 
 const D = {};
-const PHASES = ["Motivation","Qui êtes-vous","À très vite"];
+const PHASES = ["Votre projet","Votre profil","Votre résultat"];
 
 const STEPS = [
   { id:'intro', ph:-1, kind:'intro' },
 
-  { id:'motivation', ph:0, kind:'choice',
-    q:"Qu'est-ce qui vous amène ?",
-    help:"Pour vous orienter au mieux dès votre arrivée.",
+  { id:'motivation', ph:0, kind:'choice', req:true,
+    q:"Où en est votre projet Suisse ?",
+    help:"Une réponse, celle qui vous ressemble le plus.",
     opts:[
-      ['postule_sans_retour',"J'ai postulé en Suisse, sans retour"],
-      ['je_commence',"Je commence tout juste"],
-      ['comprendre_systeme',"Je veux comprendre le système"],
-      ['curiosite',"Je découvre, par curiosité"]
+      ['postule_sans_retour',"J'ai postulé, sans réponse","Vous n'êtes pas seul dans ce cas. Et ça se corrige."],
+      ['je_commence',"Je m'y mets","Bon moment pour partir sur de bonnes bases."],
+      ['comprendre_systeme',"Je me renseigne"],
+      ['curiosite',"J'y pense, sans plus"]
     ]},
 
-  { id:'email', ph:1, kind:'email', req:true,
-    q:"Quel email souhaitez-vous utiliser ?",
-    help:"C'est l'adresse à laquelle je reviendrai vers vous." },
+  { id:'poste', ph:1, kind:'choice', req:true,
+    q:"Quel poste occupez-vous aujourd'hui ?",
+    help:"Pour savoir quel type d'offre vous viser.",
+    opts:[
+      ['cadre',"Cadre ou manager","Bonne nouvelle : c'est exactement le profil que j'accompagne."],
+      ['specialiste',"Expert dans mon métier","Bonne nouvelle : c'est exactement le profil que j'accompagne."],
+      ['employe',"Employé ou technicien"],
+      ['junior',"Je débute"]
+    ]},
 
   { id:'situation', ph:1, kind:'choice', req:true,
-    q:"Où en êtes-vous aujourd'hui ?",
-    help:"Nous adaptons les ressources que vous recevrez à votre situation.",
+    q:"Et en ce moment, vous êtes…",
+    help:"Ça change la façon de chercher.",
     opts:[
-      ['en_poste',"En poste en France",2],
-      ['fin_contrat',"En fin de contrat ou préavis",2],
-      ['recherche_court',"En recherche depuis moins de 6 mois",1],
-      ['recherche_long',"En recherche depuis plus de 6 mois",0],
-      ['deja_en_suisse',"Je travaille déjà en Suisse — je veux changer de poste ou de canton",2]
+      ['en_poste',"En poste, je veux changer"],
+      ['fin_contrat',"En fin de contrat"],
+      ['en_recherche',"En recherche d'emploi"],
+      ['deja_en_suisse',"Déjà en Suisse, je veux évoluer"]
     ]},
 
   { id:'distance', ph:1, kind:'choice', req:true,
-    q:"À quelle distance de la frontière habitez-vous ?",
-    help:"À titre indicatif. Au-delà d'1h30 de trajet quotidien, très peu de candidats tiennent sur la durée.",
+    q:"Combien de temps entre chez vous et la frontière ?",
+    help:"Le trajet quotidien compte beaucoup, sur la durée.",
     opts:[
-      ['moins_1h',"Moins d'1 heure",2],
-      ['1_2h',"Entre 1 et 2 heures",1],
-      ['loin_pret',"Plus loin, mais prêt à déménager",1],
-      ['loin_fixe',"Plus loin, et je ne déménage pas",0]
+      ['moins_1h',"Moins d'1 heure","Moins d'une heure : un trajet quotidien qui reste confortable."],
+      ['1_2h',"1 à 2 heures"],
+      ['loin_pret',"Plus, mais je peux bouger"],
+      ['loin_fixe',"Plus, et je reste"]
     ]},
 
   { id:'echeance', ph:1, kind:'choice', req:true,
-    q:"Quand envisagez-vous de commencer en Suisse ?",
-    help:"Pour caler les ressources et le rythme sur votre projet.",
+    q:"Si on vous proposait un poste demain, vous signez quand ?",
+    help:"Soyez honnête, il n'y a pas de mauvaise réponse.",
     opts:[
-      ['moins_3m',"Dans moins de 3 mois",2],
-      ['3_6m',"Dans 3 à 6 mois",1],
-      ['6_12m',"Dans 6 à 12 mois",1],
-      ['pas_date',"Je ne sais pas encore",0]
+      ['moins_3m',"Tout de suite"],
+      ['3_6m',"D'ici 3 à 6 mois"],
+      ['6_12m',"D'ici un an"],
+      ['pas_date',"Je ne sais pas"]
     ]},
 
-  { id:'identite', ph:1, kind:'identity', q:"Vos informations" },
+  { id:'recherche', ph:1, kind:'choice', req:true,
+    q:"De quoi avez-vous le plus besoin ?",
+    help:"Dernière question sur votre projet.",
+    opts:[
+      ['accompagnement',"Quelqu'un à mes côtés jusqu'aux entretiens"],
+      ['avis',"Un regard d'expert sur mon dossier"],
+      ['infos',"Juste des infos pour l'instant"]
+    ]},
+
+  { id:'email', ph:2, kind:'email', req:true,
+    q:"Votre résultat est prêt. Où vous l'envoie-t-on ?",
+    help:"Votre adresse e-mail, pour recevoir votre résultat et la suite." },
+
+  { id:'identite', ph:2, kind:'identity', q:"Dernière étape" },
 
   { id:'rdv', ph:2, kind:'choice', req:true, price:true,
-    q:"Je ne propose pas d'accompagnement sans avoir vu votre dossier.",
-    help:"Un échange de 45 minutes pour analyser votre profil, votre canton cible et vos chances réelles.",
-    opts:[
-      ['rdv_now',"Réserver mon échange maintenant"],
-      ['rdv_later',"Plus tard, je préfère d'abord découvrir"]
-    ]},
+    q:"", help:"", opts:[] },
 
   { id:'source', ph:2, kind:'choice', optional:true,
     q:"Une dernière chose : comment m'avez-vous connu ?",
@@ -240,6 +256,16 @@ const STEPS = [
   { id:'fin', ph:3, kind:'done' }
 ];
 
+const PROFILS = {
+  chaud: { nom:"Prêt à décoller", texte:"Votre profil, votre calendrier et votre besoin collent avec l'accompagnement. Ce qui vous manque, ce sont les codes suisses et quelqu'un pour avancer avec vous." },
+  tiede: { nom:"En préparation", texte:"Votre projet est réel, mais quelques points restent à clarifier avant de vous lancer. Un premier regard sur votre dossier vous fera gagner du temps." },
+  froid: { nom:"En réflexion", texte:"Votre projet est encore en train de mûrir. Le bon moment pour vous informer, sans pression." }
+};
+function profilHTML(){
+  const p=PROFILS[segment()];
+  return `<div class="opts" style="margin-bottom:22px"><div class="opt multiline" style="cursor:default;background:#0F0C05;border-color:#3A2E14;display:block"><span style="display:block;color:var(--muted);font-size:13px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px">Votre profil</span><span style="display:block;color:var(--gold);font-weight:700;font-size:22px;line-height:1.3;margin-bottom:6px">${p.nom}</span><span style="display:block;color:var(--muted);font-size:15px;line-height:1.5">${p.texte}</span></div></div>`;
+}
+
 let i = 0;
 const main=document.getElementById('main'), phasesEl=document.getElementById('phases'),
       backBtn=document.getElementById('back'), confetti=document.getElementById('confetti');
@@ -247,13 +273,13 @@ const main=document.getElementById('main'), phasesEl=document.getElementById('ph
 backBtn.onclick = () => { if(i>0){ i--; render(); } };
 
 function segment(){
-  const w={situation:{en_poste:2,fin_contrat:2,recherche_court:1,recherche_long:0,deja_en_suisse:3},
-           distance:{moins_1h:2,'1_2h':1,loin_pret:1,loin_fixe:0},
-           echeance:{moins_3m:2,'3_6m':1,'6_12m':1,pas_date:0}};
-  const s=(w.situation[D.situation]??0)+(w.distance[D.distance]??0)+(w.echeance[D.echeance]??0);
-  if(s>=5&&D.echeance==='moins_3m') return 'chaud';
-  if(s>=3) return 'date';
-  return 'froid';
+  // Froid : se renseigne, pas de date, ou veut seulement des infos -> ressources par e-mail, pas d'appel
+  if(D.recherche==='infos' || D.echeance==='pas_date' || D.motivation==='curiosite') return 'froid';
+  // Chaud : profil expérimenté, départ dans les 3 mois, veut être accompagné, distance tenable -> appel gratuit avec le closer
+  const experimente = D.poste==='cadre' || D.poste==='specialiste';
+  if(experimente && D.echeance==='moins_3m' && D.recherche==='accompagnement' && D.distance!=='loin_fixe') return 'chaud';
+  // Tiède : tout le reste -> appel diagnostic à 50 CHF
+  return 'tiede';
 }
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -293,7 +319,7 @@ function track(action){
 
 function advance(S){
   if(S && S.id) push(S.id);
-  if(S && S.id==='rdv' && D.rdv==='rdv_now'){
+  if(S && S.id==='rdv' && D.rdv==='rdv_now' && !(segment()==='chaud' && !CLOSER_CAL)){
     i = STEPS.findIndex(s=>s.id==='fin');
   } else {
     i++;
@@ -316,18 +342,36 @@ function render(){
         <div class="name">${BRAND.name}</div>
         <div class="sub">${BRAND.sub}</div>
       </div>
-      <h1 style="text-align:center">Travaillez en Suisse.</h1>
-      <p class="hero-sub">Accompagnement de candidats français vers l'emploi frontalier</p>
-      <p class="hero-proof">Vous rejoignez une communauté de <b>120 000 frontaliers</b>, et un accompagnement individuel où chaque dossier est traité en direct.<br>2 minutes. Sans engagement. Sans frais d'inscription.</p>
-      <button class="btn" data-next>Découvrir l'accompagnement</button>
+      <h1 style="text-align:center">Votre prochain poste est peut-être à 30 minutes de chez vous.</h1>
+      <p class="hero-sub">6 questions pour savoir où vous en êtes, et ce qui vous sépare d'un poste en Suisse.</p>
+      <p class="hero-proof">Vous rejoignez une communauté de <b>120 000 frontaliers</b>, et un accompagnement individuel où chaque dossier est traité en direct.<br>2 minutes. Sans engagement. Résultat immédiat.</p>
+      <button class="btn" data-next>Faire le test</button>
       <p class="privacy">🔒 Vos données restent confidentielles et ne seront pas partagées.</p>
     </div>`;
   }
 
   else if(S.kind==='choice'){
+    if(S.id==='rdv'){
+      const seg=segment();
+      if(seg==='froid'){ i=STEPS.findIndex(s=>s.id==='source'); render(); return; }
+      S.profil=true;
+      if(seg==='chaud'){
+        S.q="Votre projet correspond à l'accompagnement.";
+        S.help="Je vous propose un appel gratuit de 30 minutes pour en parler et voir comment on peut avancer ensemble.";
+        S.opts=[['rdv_now', CLOSER_CAL ? "Réserver mon appel gratuit" : "Être rappelé pour un appel gratuit"],['rdv_later',"Plus tard, je préfère d'abord découvrir"]];
+        S.price=false;
+      } else {
+        S.q="Je ne propose pas d'accompagnement sans avoir vu votre dossier.";
+        S.help="Un échange de 45 minutes pour analyser votre profil, votre canton cible et vos chances réelles.";
+        S.opts=[['rdv_now',"Réserver mon échange maintenant"],['rdv_later',"Plus tard, je préfère d'abord découvrir"]];
+        S.price=true;
+      }
+    }
     const price = S.price ? `<div class="opts" style="margin-bottom:22px"><div class="opt multiline" style="cursor:default;background:#0F0C05;border-color:#3A2E14"><span style="color:var(--gold);font-weight:600;font-size:16px;line-height:1.4">Appel diagnostic : 45 min, 50 CHF.<br><span style="color:var(--muted);font-weight:400;font-size:15px">Vous repartez avec un plan, que vous travailliez avec moi ou non. Les 50 CHF sont déduits si vous démarrez l'accompagnement dans les 15 jours.</span></span></div></div>`:'';
     const multi = S.opts.some(o=>o[1].length>34);
+    const prof = S.profil ? profilHTML() : '';
     html=`<div class="step">
+      ${prof}
       <h2>${esc(S.q)}${S.req?' <span class="req">*</span>':''}</h2>
       <p class="help">${esc(S.help)}</p>
       ${price}
@@ -350,14 +394,14 @@ function render(){
 
   else if(S.kind==='identity'){
     html=`<div class="step">
-      <h1 style="font-size:34px;margin-bottom:26px">Vos informations</h1>
+      <h1 style="font-size:34px;margin-bottom:26px">Dernière étape</h1>
       <div class="field">
         <label for="f_nom">Prénom et Nom <span class="req">*</span></label>
         <input type="text" id="f_nom" autocomplete="name" placeholder="Marc Dubois" value="${esc(D.nom||'')}">
       </div>
       <div class="field">
         <label for="f_tel">Votre numéro de téléphone</label>
-        <div class="sub">Facultatif. Utile uniquement si vous souhaitez qu'on se parle.</div>
+        <div class="sub">${segment()==='chaud'?"Obligatoire : c'est par téléphone que se fait l'appel gratuit.":"Facultatif. Utile uniquement si vous souhaitez qu'on se parle."}</div>
         <input type="tel" id="f_tel" inputmode="tel" autocomplete="tel" placeholder="06 12 34 56 78" value="${esc(D.tel||'')}">
       </div>
       <label class="check"><input type="checkbox" id="c_cgu" ${D.cgu?'checked':''}><span>J'accepte la politique de confidentialité. <span class="req">*</span></span></label>
@@ -374,7 +418,23 @@ function render(){
     console.log('[lead]', window.LEAD);
     push('complete');
 
-    if(D.rdv==='rdv_now'){
+    const seg=segment();
+    if(seg==='chaud' && D.rdv==='rdv_now' && !CLOSER_CAL){
+      html=`<div class="step">
+        <div class="mark" style="padding:30px 0 34px"><div class="glyph">${BRAND.glyph}</div></div>
+        <h1 style="text-align:center">C'est noté${first?', '+esc(first):''}.</h1>
+        <p class="lede" style="text-align:center">Un conseiller vous appelle sous 24 heures ouvrées au numéro indiqué, pour votre appel gratuit.</p>
+        <a class="btn" href="/offre" rel="noopener">Découvrir l'accompagnement en attendant</a>
+      </div>`;
+    } else if(seg==='froid'){
+      html=`<div class="step">
+        <div class="mark" style="padding:30px 0 34px"><div class="glyph">${BRAND.glyph}</div></div>
+        <h1 style="text-align:center">Merci${first?', '+esc(first):''}.</h1>
+        ${profilHTML()}
+        <p class="lede" style="text-align:center">Je vous envoie mes ressources par e-mail. Quand votre projet se précisera, revenez me voir : on en parlera de vive voix.</p>
+        <a class="btn" href="https://reste-vivre.vercel.app" rel="noopener">Calculer ce que vous gagneriez en Suisse</a>
+      </div>`;
+    } else if(D.rdv==='rdv_now'){
       html=`<div class="step">
         <h2 style="margin-bottom:8px">Parfait${first?', '+esc(first):''}. Choisissez votre créneau.</h2>
         <p class="help" style="margin-bottom:18px">45 minutes en visio, en tête-à-tête. Je reviens vers vous par email en parallèle.</p>
@@ -412,7 +472,8 @@ function calendlyURL(){
   p.set('utm_source', D.source || 'tunnel');
   if(window.LEAD) p.set('utm_medium', window.LEAD.segment);
   if(D.situation) p.set('utm_campaign', D.situation);
-  return CALENDLY + (CALENDLY.includes('?') ? '&' : '?') + p.toString();
+  const base = (segment()==='chaud' && CLOSER_CAL) ? CLOSER_CAL : CALENDLY;
+  return base + (base.includes('?') ? '&' : '?') + p.toString();
 }
 
 function mountCalendly(){
@@ -449,10 +510,17 @@ function bind(S){
 
   main.querySelectorAll('.opt[data-v]').forEach(b=>b.onclick=()=>{
     D[S.id]=b.dataset.v;
+    const o=(S.opts||[]).find(x=>x[0]===b.dataset.v);
+    const react=o && o[2];
+    if(react && !main.querySelector('.react')){
+      const r=document.createElement('p'); r.className='react';
+      r.style.cssText='margin:18px 0 0;padding:14px 16px;border-radius:12px;background:#0F0C05;border:1px solid #3A2E14;color:var(--gold);font-weight:600;font-size:15px;line-height:1.45';
+      r.textContent=react; main.querySelector('.step').appendChild(r);
+    }
     if(S.id==='rdv') track(b.dataset.v==='rdv_now'?'rdv':'decouvre');
     main.querySelectorAll('.opt').forEach(o=>o.setAttribute('aria-checked','false'));
     b.setAttribute('aria-checked','true');
-    setTimeout(()=>advance(S),180);
+    setTimeout(()=>advance(S), react ? 1700 : 180);
   });
 
   const sub=main.querySelector('[data-submit]');
@@ -467,7 +535,9 @@ function bind(S){
       const n=main.querySelector('#f_nom').value.trim();
       if(n.length<2){err.textContent="Votre prénom, au minimum.";return}
       if(!main.querySelector('#c_cgu').checked){err.textContent="Il faut accepter la politique de confidentialité.";return}
-      D.nom=n; D.tel=main.querySelector('#f_tel').value.trim(); D.cgu=true;
+      const t=main.querySelector('#f_tel').value.trim();
+      if(segment()==='chaud' && t.replace(/\D/g,'').length<8){err.textContent="Il manque votre numéro de téléphone pour l'appel gratuit.";return}
+      D.nom=n; D.tel=t; D.cgu=true;
       D.news=main.querySelector('#c_news').checked;
     }
     push(S.id);
