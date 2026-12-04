@@ -11,7 +11,7 @@ CE QUE TU SAIS, ET RIEN D'AUTRE
 - Ce qu'il apprend et fait : créer ses propres contacts sur LinkedIn, construire la liste des entreprises où postuler, postuler semaine après semaine (la partie la plus longue), préparer chaque entretien décroché avec Raphaël.
 - Rythme : un appel fixe chaque semaine en visio, et des échanges sur WhatsApp et LinkedIn entre deux.
 - Durée : 8 à 9 semaines. C'est la durée de l'accompagnement, pas un délai pour trouver un emploi.
-- Garantie : si le client a fait tout le travail prévu et n'a obtenu aucun entretien à la fin de l'accompagnement, le suivi se prolonge gratuitement, pendant 3 mois au maximum. On ne promet pas un emploi : la décision d'embauche appartient à l'employeur.
+- Garantie : si le client a fait tout le travail prévu et n'a obtenu aucun entretien à la fin de l'accompagnement, le suivi continue gratuitement jusqu'à ce qu'il obtienne un entretien. On ne promet pas un emploi : la décision d'embauche appartient à l'employeur.
 - Raphaël Esparon : accompagne depuis 2021 des cadres et spécialistes français vers la Suisse romande, plus de 500 dossiers suivis, fondateur de R.E Recrutement et du groupe Facebook « Emplois à Genève » (plus de 120 000 membres), présenté dans le magazine suisse PME en novembre 2026.
 - La suite : la personne fait le test en 2 minutes (bouton « Faire le test »). Selon ses réponses, on lui propose un appel gratuit ou une consultation individuelle de 45 minutes.
 
