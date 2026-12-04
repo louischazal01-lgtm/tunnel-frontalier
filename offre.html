@@ -311,9 +311,9 @@ details p{color:var(--muted);margin-top:12px}
 </footer>
 
 <script>
-// Bouton principal selon le profil venu du questionnaire (/offre?p=chaud|tiede|froid)
+// Bouton principal selon le profil venu du questionnaire (/offre?v=1 chaud, 2 tiède, 3 froid)
 (function(){
-  var p=new URLSearchParams(location.search).get('p');
+  var q=new URLSearchParams(location.search), p={'1':'chaud','2':'tiede','3':'froid'}[q.get('v')]||q.get('p');
   var CALENDLY="https://calendly.com/esprraphael/strategie-de-reussite-en-tant-que-frontalier-suisse";
   var cfg=null;
   if(p==='tiede') cfg={href:CALENDLY,txt:"Réserver ma consultation",note:"45 minutes en tête à tête, en visio",fin:"Une consultation de 45 minutes pour regarder votre dossier et savoir si l'accompagnement est fait pour vous."};
@@ -371,7 +371,7 @@ details p{color:var(--muted);margin-top:12px}
 </script>
 <script>
 (function(){
-  var p=new URLSearchParams(location.search).get('p')||'';
+  var q=new URLSearchParams(location.search), p={'1':'chaud','2':'tiede','3':'froid'}[q.get('v')]||q.get('p')||'';
   SP('visite','offre',p);
   var seuils=[25,50,75,100], vus={};
   function sc(){var h=document.documentElement, pct=(scrollY+innerHeight)/h.scrollHeight*100;

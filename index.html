@@ -173,6 +173,8 @@ const CALENDLY = "https://calendly.com/esprraphael/strategie-de-reussite-en-tant
 const CLOSER_CAL = "";
 
 const D = {};
+// Codes neutres dans les adresses visibles par le client (1 = chaud, 2 = tiède, 3 = froid)
+const CODE = { chaud: 1, tiede: 2, froid: 3 };
 const PHASES = ["Votre projet","Votre profil","Votre résultat"];
 
 const STEPS = [
@@ -335,7 +337,7 @@ function track(action){
 
 function advance(S){
   if(S && S.id) push(S.id);
-  if(S && S.id==='rdv' && D.rdv==='voir_offre'){ fini=true; SP('fin',segment(),'voir_offre'); location.href='/offre?p=tiede'; return; }
+  if(S && S.id==='rdv' && D.rdv==='voir_offre'){ fini=true; SP('fin',segment(),'voir_offre'); location.href='/offre?v='+CODE.tiede; return; }
   if(S && S.id==='rdv' && D.rdv==='rdv_now' && !(segment()==='chaud' && !CLOSER_CAL)){
     i = STEPS.findIndex(s=>s.id==='fin');
   } else {
@@ -447,7 +449,7 @@ function render(){
         <h1 style="text-align:center">C'est noté${first?', '+esc(first):''}.</h1>
         <p class="lede" style="text-align:center">Un conseiller vous appelle sous 24 heures ouvrées au numéro indiqué, pour votre appel gratuit.</p>
         ${giftHTML()}
-        <a class="btn ghost" href="/offre?p=chaud" rel="noopener">Découvrir l'accompagnement en attendant</a>
+        <a class="btn ghost" href="/offre?v=1" rel="noopener">Découvrir l'accompagnement en attendant</a>
       </div>`;
     } else if(seg==='froid'){
       html=`<div class="step">
@@ -472,7 +474,7 @@ function render(){
         <h1 style="text-align:center">Bienvenue${first?', '+esc(first):''}.</h1>
         <p class="lede" style="text-align:center">C'est noté. Je reviens vers vous par email très vite.</p>
         ${giftHTML()}
-        <a class="btn ghost" id="services-link" href="/offre?p=${segment()}" rel="noopener">Découvrir l'accompagnement</a>
+        <a class="btn ghost" id="services-link" href="/offre?v=${CODE[segment()]}" rel="noopener">Découvrir l'accompagnement</a>
       </div>`;
     }
   }
@@ -497,7 +499,7 @@ function calendlyURL(){
   if(D.tel)   p.set('a1',    D.tel);
   p.set('utm_source', D.source || 'tunnel');
   p.set('embed_domain', location.hostname); p.set('embed_type', 'Inline');
-  if(window.LEAD) p.set('utm_medium', window.LEAD.segment);
+  if(window.LEAD) p.set('utm_medium', 'profil-' + CODE[window.LEAD.segment]);
   if(D.situation) p.set('utm_campaign', D.situation);
   const base = (segment()==='chaud' && CLOSER_CAL) ? CLOSER_CAL : CALENDLY;
   return base + (base.includes('?') ? '&' : '?') + p.toString();
