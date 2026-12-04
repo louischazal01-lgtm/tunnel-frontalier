@@ -2,6 +2,8 @@
 // Appelle l'API Claude d'Anthropic. La clé se règle dans Vercel (variable ANTHROPIC_API_KEY),
 // jamais dans le code.
 
+import { pipeline, jour } from '../lib/redis.js';
+
 const SYSTEME = `Tu es l'assistant de Swiss Propulsion, sur la page qui présente l'accompagnement. Tu réponds en français, au vouvoiement, en 2 à 4 phrases simples, sans liste ni titre.
 
 CE QUE TU SAIS, ET RIEN D'AUTRE
@@ -60,6 +62,12 @@ export default async function handler(req, res) {
   if (!messages.length || messages[messages.length - 1].role !== 'user') {
     res.status(400).json({ error: 'message_manquant' }); return;
   }
+
+  // Question gardée pour le tableau de suivi (200 dernières, 90 jours)
+  try {
+    const q = messages[messages.length - 1].content.slice(0, 300);
+    await pipeline([['LPUSH', 'chatq', jour() + ' | ' + q], ['LTRIM', 'chatq', 0, 199], ['EXPIRE', 'chatq', 60 * 60 * 24 * 90]]);
+  } catch (e) {}
 
   if (VPS && VPS_SECRET) {
     try {

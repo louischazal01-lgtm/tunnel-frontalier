@@ -142,6 +142,7 @@ h2 .req{color:var(--muted);font-weight:400}
 .gift-p{color:var(--muted);font-size:14px;line-height:1.5;margin:0 0 14px}
 .gift-btn{margin:0}
 </style>
+<script src="/t.js"></script>
 </head>
 <body>
 <div class="shell">
@@ -281,7 +282,11 @@ let i = 0;
 const main=document.getElementById('main'), phasesEl=document.getElementById('phases'),
       backBtn=document.getElementById('back'), confetti=document.getElementById('confetti');
 
-backBtn.onclick = () => { if(i>0){ i--; render(); } };
+backBtn.onclick = () => { if(i>0){ SP('retour',STEPS[i].id); i--; render(); } };
+let vueId='', vueT=Date.now(), fini=false;
+SP('visite','tunnel');
+addEventListener('pagehide',()=>{ if(!fini && vueId) SP('quitte',vueId,'',Date.now()-vueT); });
+addEventListener('message',e=>{ if(e.data && e.data.event==='calendly.event_scheduled') SP('rdv_pris',segment()); });
 
 function segment(){
   // Froid : se renseigne, pas de date, ou veut seulement des infos -> ressources par e-mail, pas d'appel
@@ -330,7 +335,7 @@ function track(action){
 
 function advance(S){
   if(S && S.id) push(S.id);
-  if(S && S.id==='rdv' && D.rdv==='voir_offre'){ location.href='/offre?p=tiede'; return; }
+  if(S && S.id==='rdv' && D.rdv==='voir_offre'){ fini=true; SP('fin',segment(),'voir_offre'); location.href='/offre?p=tiede'; return; }
   if(S && S.id==='rdv' && D.rdv==='rdv_now' && !(segment()==='chaud' && !CLOSER_CAL)){
     i = STEPS.findIndex(s=>s.id==='fin');
   } else {
@@ -341,6 +346,8 @@ function advance(S){
 
 function render(){
   const S=STEPS[i];
+  if(S.id!==vueId){ vueId=S.id; vueT=Date.now(); SP('vue',S.id); }
+  if(S.kind==='done' && !fini){ fini=true; SP('fin',segment(),D.rdv||''); }
   drawPhases(S.ph);
   backBtn.hidden = (i===0 || S.kind==='done');
   confetti.innerHTML='';
@@ -489,6 +496,7 @@ function calendlyURL(){
   if(D.email) p.set('email', D.email);
   if(D.tel)   p.set('a1',    D.tel);
   p.set('utm_source', D.source || 'tunnel');
+  p.set('embed_domain', location.hostname); p.set('embed_type', 'Inline');
   if(window.LEAD) p.set('utm_medium', window.LEAD.segment);
   if(D.situation) p.set('utm_campaign', D.situation);
   const base = (segment()==='chaud' && CLOSER_CAL) ? CLOSER_CAL : CALENDLY;
@@ -525,11 +533,15 @@ function pop(){
 function bind(S){
   main.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>{i++;render()});
   main.querySelector('[data-restart]')?.addEventListener('click',()=>{Object.keys(D).forEach(k=>delete D[k]);i=0;render()});
-  main.querySelector('[data-later]')?.addEventListener('click',()=>{track('decouvre_cal');D.rdv='rdv_later';i=STEPS.findIndex(s=>s.id==='source');render()});
-  main.querySelectorAll('[data-gift]').forEach(a=>a.addEventListener('click',()=>track('guide')));
+  main.querySelector('[data-later]')?.addEventListener('click',()=>{track('decouvre_cal');SP('clic','plus_tard_calendly');D.rdv='rdv_later';i=STEPS.findIndex(s=>s.id==='source');render()});
+  main.querySelectorAll('[data-gift]').forEach(a=>a.addEventListener('click',()=>{track('guide');SP('clic','guide')}));
+  main.querySelectorAll('a[href^="/offre"]').forEach(a=>a.addEventListener('click',()=>SP('clic','vers_offre')));
+  main.querySelectorAll('a[href*="reste-vivre"]').forEach(a=>a.addEventListener('click',()=>SP('clic','calculateur')));
+  main.querySelectorAll('a[href*="calendly"]').forEach(a=>a.addEventListener('click',()=>SP('clic','calendly_page')));
 
   main.querySelectorAll('.opt[data-v]').forEach(b=>b.onclick=()=>{
     D[S.id]=b.dataset.v;
+    SP('rep',S.id,b.dataset.v,Date.now()-vueT);
     const o=(S.opts||[]).find(x=>x[0]===b.dataset.v);
     const react=o && o[2];
     if(react && !main.querySelector('.react')){
@@ -560,6 +572,7 @@ function bind(S){
       D.nom=n; D.tel=t; D.cgu=true;
       D.news=main.querySelector('#c_news').checked;
     }
+    SP('rep',S.id,'ok',Date.now()-vueT);
     push(S.id);
     i++;render();
   };

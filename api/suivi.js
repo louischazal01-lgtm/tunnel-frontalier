@@ -1,0 +1,208 @@
+// Tableau de suivi du nouveau tunnel Swiss Propulsion (tunnel + page offre).
+// Accès protégé par les mêmes identifiants que /api/stats (STATS_USER, STATS_PASS).
+// Données anonymes : Upstash Redis (voir /api/t). Prospects : Brevo, depuis la date de lancement.
+import crypto from 'node:crypto';
+import { pipeline, jour, redisConfig } from '../lib/redis.js';
+
+const DEBUT = process.env.SUIVI_DEBUT || '2026-12-04';
+
+const ETAPES = [
+  ['visite', "Arrivent sur le tunnel"],
+  ['intro', "Voient l'accueil"],
+  ['motivation', "Q1 · Où en est votre projet"],
+  ['poste', "Q2 · Votre poste"],
+  ['situation', "Q3 · Votre situation"],
+  ['distance', "Q4 · Distance de la frontière"],
+  ['echeance', "Q5 · Quand partir"],
+  ['recherche', "Q6 · Ce que vous cherchez"],
+  ['email', "Donnent leur e-mail"],
+  ['identite', "Nom et téléphone"],
+  ['rdv', "Proposition de rendez-vous"],
+  ['fin', "Vont jusqu'au bout"]
+];
+
+const LIB = {
+  motivation: { postule_sans_retour: "A postulé, sans réponse", je_commence: "Commence", comprendre_systeme: "Se renseigne", curiosite: "Y pense, sans plus" },
+  poste: { cadre: "Cadre ou manager", specialiste: "Expert dans son métier", employe: "Employé ou technicien", junior: "Jeune diplômé" },
+  situation: { en_poste: "En poste en France", fin_contrat: "Fin de contrat", en_recherche: "En recherche", deja_en_suisse: "Déjà en Suisse" },
+  distance: { moins_1h: "Moins d'1 h", '1_2h': "1 à 2 h", loin_pret: "Loin, prêt à déménager", loin_fixe: "Loin, ne déménage pas" },
+  echeance: { moins_3m: "Tout de suite", '3_6m': "3 à 6 mois", '6_12m': "6 à 12 mois", pas_date: "Pas de date" },
+  recherche: { accompagnement: "Être accompagné", avis: "Un avis d'expert", infos: "Des infos" },
+  rdv: { rdv_now: "Réserver / être rappelé", rdv_later: "Plus tard", voir_offre: "Voir l'accompagnement" },
+  source: { post_li: "Post LinkedIn", newsletter: "Newsletter", dm: "Message privé", facebook: "Groupe Facebook", bouche_oreille: "Bouche-à-oreille", recherche: "Recherche", autre: "Autre" }
+};
+const QUESTIONS = [['motivation', 'Où en est votre projet'], ['poste', 'Votre poste'], ['situation', 'Votre situation'], ['distance', 'Distance'], ['echeance', 'Quand partir'], ['recherche', 'Ce que vous cherchez'], ['rdv', 'Choix au rendez-vous'], ['source', 'Comment ils vous ont connu']];
+const CLICS = [
+  ['guide', "Guide téléchargé (fin du tunnel)"], ['vers_offre', "Tunnel → page offre"], ['plus_tard_calendly', "« Plus tard » sous l'agenda"],
+  ['calculateur', "Calculateur de salaire"], ['offre_vers_test', "Page offre → « Faire le test »"], ['offre_calendly', "Page offre → réserver la consultation"],
+  ['offre_guide', "Page offre → guide"], ['offre_article_pme', "Page offre → article PME"], ['chat_ouvert', "Assistant ouvert"], ['chat_question', "Questions à l'assistant"]
+];
+
+function safeEqual(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a)).digest();
+  const hb = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(ha, hb) && String(a).length === String(b).length;
+}
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pc = (n, d) => d ? Math.round(n / d * 100) : 0;
+
+function barres(rows, total, couleur) {
+  if (!rows.length) return '<p class="vide">Pas encore de données.</p>';
+  const max = Math.max(...rows.map(r => r[1]), 1);
+  return rows.map(([l, n]) => `<div class="b"><span class="bl">${esc(l)}</span><span class="bt"><i style="width:${Math.max(2, n / max * 100)}%;background:${couleur}"></i></span><span class="bn">${n}${total ? ' · ' + pc(n, total) + ' %' : ''}</span></div>`).join('');
+}
+
+export default async function handler(req, res) {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+
+  const USER = process.env.STATS_USER || '', PASS = process.env.STATS_PASS || '';
+  const h = req.headers.authorization || '';
+  let ok = false;
+  if (USER && PASS && h.startsWith('Basic ')) {
+    const dec = Buffer.from(h.slice(6), 'base64').toString('utf8'), x = dec.indexOf(':');
+    if (x >= 0) { const a = safeEqual(dec.slice(0, x), USER), b = safeEqual(dec.slice(x + 1), PASS); ok = a && b; }
+  }
+  if (!ok) {
+    res.setHeader('WWW-Authenticate', 'Basic realm="Suivi Swiss Propulsion", charset="UTF-8"');
+    res.status(401).send('Accès restreint.'); return;
+  }
+
+  const url = new URL(req.url, 'http://x');
+  const nbJours = [1, 7, 30, 90].includes(+url.searchParams.get('j')) ? +url.searchParams.get('j') : 7;
+  const jours = [];
+  for (let n = 0; n < nbJours; n++) jours.push(jour(new Date(Date.now() - n * 864e5)));
+
+  // ---------- Données anonymes (Redis) ----------
+  const uniques = ['visite:tunnel', 'visite:offre', 'fin', 'fin:chaud', 'fin:tiede', 'fin:froid', 'rdv_pris',
+    ...ETAPES.slice(1, -1).map(e => 'vue:' + e[0]), 'scroll:25', 'scroll:50', 'scroll:75', 'scroll:100', 'clic:chat_ouvert'];
+  let H = {}, U = {}, chatq = [], parJour = [], redisOk = !!redisConfig(), erreur = '';
+  if (redisOk) {
+    try {
+      const cmds = [
+        ...jours.map(j => ['HGETALL', 'h:' + j]),
+        ...uniques.map(u => ['PFCOUNT', ...jours.map(j => `u:${j}:${u}`)]),
+        ['LRANGE', 'chatq', 0, 39],
+        ...jours.map(j => ['PFCOUNT', `u:${j}:visite:tunnel`]),
+        ...jours.map(j => ['PFCOUNT', `u:${j}:fin`])
+      ];
+      const r = await pipeline(cmds);
+      let p = 0;
+      for (const j of jours) {
+        const arr = r[p++] || [];
+        for (let k = 0; k < arr.length; k += 2) H[arr[k]] = (H[arr[k]] || 0) + (+arr[k + 1] || 0);
+      }
+      for (const u of uniques) U[u] = +r[p++] || 0;
+      chatq = r[p++] || [];
+      const v = jours.map(() => +r[p++] || 0), f = jours.map(() => +r[p++] || 0);
+      parJour = jours.map((j, n) => [j, v[n], f[n]]).reverse();
+    } catch (e) { erreur = 'Lecture du suivi impossible pour le moment.'; }
+  }
+  const pref = pre => Object.entries(H).filter(([k]) => k.startsWith(pre)).map(([k, n]) => [k.slice(pre.length), n]).sort((a, b) => b[1] - a[1]);
+
+  // Entonnoir
+  const val = id => id === 'visite' ? U['visite:tunnel'] : id === 'fin' ? U['fin'] : U['vue:' + id] || 0;
+  const visites = U['visite:tunnel'] || 0;
+  let prec = null;
+  const entonnoir = ETAPES.map(([id, lib]) => {
+    const n = val(id);
+    const perte = prec !== null && prec > 0 ? Math.max(0, prec - n) : 0;
+    const t = H['nms:' + id] ? Math.round(H['ms:' + id] / H['nms:' + id] / 1000) : null;
+    const quit = H['quitte:' + id] || 0, ret = H['retour:' + id] || 0;
+    const ligne = `<tr><td>${esc(lib)}</td><td class="n">${n}</td><td><span class="bt"><i style="width:${pc(n, visites || 1)}%;background:#F26C0D"></i></span></td><td class="n">${visites ? pc(n, visites) + ' %' : '-'}</td><td class="n ${perte && pc(perte, prec) >= 30 ? 'rouge' : ''}">${prec !== null ? (perte ? '−' + perte + ' (' + pc(perte, prec) + ' %)' : '0') : ''}</td><td class="n">${t !== null ? t + ' s' : ''}</td><td class="n">${quit || ''}</td><td class="n">${ret || ''}</td></tr>`;
+    prec = n; return ligne;
+  }).join('');
+
+  const reponses = QUESTIONS.map(([q, titre]) => {
+    const rows = pref(`rep:${q}:`).map(([v, n]) => [(LIB[q] && LIB[q][v]) || v, n]);
+    const tot = rows.reduce((a, r) => a + r[1], 0);
+    return `<div class="card"><h3>${esc(titre)}</h3>${barres(rows, tot, '#FB923C')}</div>`;
+  }).join('');
+
+  const sources = barres(pref('src:'), visites, '#4FC3F7');
+  const appareils = barres(pref('dev:'), visites, '#B388FF');
+  const profils = barres([['Chaud', U['fin:chaud']], ['Tiède', U['fin:tiede']], ['Froid', U['fin:froid']]].filter(r => r[1]), U['fin'], '#F26C0D');
+  const finRdv = barres(pref('fin_rdv:').map(([k, n]) => { const [s, r] = k.split(':'); return [`${{ chaud: 'Chaud', tiede: 'Tiède', froid: 'Froid' }[s] || s} → ${LIB.rdv[r] || r}`, n]; }), 0, '#7ED957');
+  const clics = barres(CLICS.map(([k, l]) => [l, H['clic:' + k] || 0]).filter(r => r[1]), 0, '#EC5F9A');
+  const ov = U['visite:offre'] || 0;
+  const scroll = barres([['Haut de page', ov], ['25 %', U['scroll:25']], ['50 %', U['scroll:50']], ['75 %', U['scroll:75']], ['Bas de page', U['scroll:100']]], ov, '#FFD54F');
+  const offreProfil = barres(pref('offre_profil:').map(([k, n]) => [{ chaud: 'Venus du tunnel (chaud)', tiede: 'Venus du tunnel (tiède)', froid: 'Venus du tunnel (froid)', direct: 'Arrivés directement' }[k] || k, n]), ov, '#4FC3F7');
+  const maxJ = Math.max(1, ...parJour.map(r => r[1]));
+  const graphe = parJour.length > 1 ? `<div class="jours">${parJour.map(([j, v, f]) => `<div class="j" title="${j} : ${v} visiteurs, ${f} jusqu'au bout"><div class="col"><i style="height:${v / maxJ * 100}%"></i><b style="height:${f / maxJ * 100}%"></b></div><span>${j.slice(8)}/${j.slice(5, 7)}</span></div>`).join('')}</div><p class="leg"><i class="c1"></i> visiteurs <i class="c2"></i> jusqu'au bout</p>` : '';
+  const questions = chatq.length ? '<ul class="q">' + chatq.map(x => { const i = x.indexOf(' | '); return `<li><span>${esc(x.slice(0, i))}</span>${esc(x.slice(i + 3))}</li>`; }).join('') + '</ul>' : '<p class="vide">Aucune question pour le moment.</p>';
+
+  // ---------- Prospects du nouveau tunnel (Brevo) ----------
+  let prospects = [], brevoErr = '';
+  const KEY = process.env.BREVO_API_KEY, LIST = parseInt(process.env.BREVO_LIST_ID || '0', 10);
+  if (KEY && LIST) {
+    try {
+      for (let off = 0; off < 5000; off += 500) {
+        const r = await fetch(`https://api.brevo.com/v3/contacts/lists/${LIST}/contacts?limit=500&offset=${off}&modifiedSince=${DEBUT}T00:00:00Z`, { headers: { 'api-key': KEY, accept: 'application/json' } });
+        if (!r.ok) break;
+        const b = (await r.json()).contacts || [];
+        prospects.push(...b);
+        if (b.length < 500) break;
+      }
+      prospects = prospects.filter(c => (c.createdAt || '') >= DEBUT).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    } catch (e) { brevoErr = 'Brevo ne répond pas.'; }
+  }
+  const A = c => c.attributes || {};
+  const lignesP = prospects.slice(0, 200).map(c => {
+    const a = A(c), seg = a.SEGMENT || '';
+    return `<tr><td>${esc((c.createdAt || '').slice(0, 10))}</td><td>${esc([a.PRENOM, a.NOM].filter(Boolean).join(' '))}</td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td><td>${esc(a.RDV_CHOIX || '')}</td><td>${esc(a.ETAPE || '')}</td></tr>`;
+  }).join('');
+  const segCompte = s => prospects.filter(c => A(c).SEGMENT === s).length;
+
+  const periode = [1, 7, 30, 90].map(n => `<a href="?j=${n}" class="${n === nbJours ? 'on' : ''}">${n === 1 ? "Aujourd'hui" : n + ' jours'}</a>`).join('');
+  const alerte = !redisOk ? `<div class="alerte">Le suivi anonyme n'est pas encore branché : connecte Upstash Redis au projet dans Vercel (Storage), puis redéploie. Les prospects ci-dessous fonctionnent déjà.</div>` : erreur ? `<div class="alerte">${esc(erreur)}</div>` : '';
+
+  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Suivi · Swiss Propulsion</title>
+<style>
+:root{--bg:#131110;--s:#1B1918;--s2:#23201F;--bd:#2E2A28;--or:#F26C0D;--t:#F0EDEA;--m:#9A8F87}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
+.w{max-width:1100px;margin:0 auto;padding:28px 18px 60px}h1{font-size:24px;margin:0}h1 span{color:var(--or)}h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--or);margin:0 0 14px}h3{font-size:15px;margin:0 0 12px}
+.sub{color:var(--m);margin:4px 0 18px}.per{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:22px}.per a{color:var(--m);text-decoration:none;border:1px solid var(--bd);border-radius:999px;padding:6px 13px;font-size:14px}.per a.on{background:var(--or);border-color:var(--or);color:#fff;font-weight:600}
+.k{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}.k div{background:var(--s);border:1px solid var(--bd);border-radius:14px;padding:16px}.k b{display:block;font-size:30px;color:var(--or);line-height:1.1}.k span{color:var(--m);font-size:13px}
+.card{background:var(--s);border:1px solid var(--bd);border-radius:14px;padding:18px;margin-bottom:16px;overflow-x:auto}.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}.g2 .card{margin:0}.g2+.card,.card+.g2{margin-top:16px}
+table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:left;color:var(--m);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid var(--bd);white-space:nowrap}td{padding:8px;border-bottom:1px solid var(--bd);white-space:nowrap}td.n{text-align:right;font-variant-numeric:tabular-nums}.rouge{color:#FF6B6B;font-weight:700}
+.bt{display:inline-block;width:100%;min-width:90px;height:8px;background:#0E0C0B;border-radius:99px;overflow:hidden;vertical-align:middle}.bt i{display:block;height:100%;border-radius:99px}
+.b{display:grid;grid-template-columns:minmax(120px,1.3fr) 1fr auto;gap:12px;align-items:center;margin:7px 0;font-size:14px}.bn{color:var(--m);font-variant-numeric:tabular-nums;white-space:nowrap}
+.vide{color:var(--m);margin:0}.alerte{background:#2A1A0E;border:1px solid #8A3F0B;color:#FBB57F;border-radius:12px;padding:12px 14px;margin-bottom:16px}
+.seg{padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;background:var(--s2)}.seg.chaud{background:#3A1A08;color:#FB923C}.seg.tiede{background:#2E2608;color:#FFD54F}.seg.froid{background:#0B2230;color:#4FC3F7}
+.jours{display:flex;gap:4px;align-items:flex-end;height:150px}.j{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%}.col{flex:1;width:100%;position:relative}.col i,.col b{position:absolute;bottom:0;left:15%;width:70%;border-radius:4px 4px 0 0}.col i{background:#3A2A20}.col b{background:var(--or)}.j span{font-size:10px;color:var(--m)}
+.leg{color:var(--m);font-size:12px;margin:8px 0 0}.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;vertical-align:-1px}.c1{background:#3A2A20}.c2{background:var(--or)}
+.q{list-style:none;margin:0;padding:0}.q li{padding:8px 0;border-bottom:1px solid var(--bd);font-size:14px}.q span{color:var(--m);font-size:12px;margin-right:10px}
+.note{color:var(--m);font-size:12.5px;margin:10px 0 0}
+</style></head><body><div class="w">
+<h1>Swiss <span>Propulsion</span> · Suivi du tunnel</h1>
+<p class="sub">Nouveau tunnel et page offre. Visiteurs anonymes, prospects depuis le ${esc(DEBUT.split('-').reverse().join('/'))}.</p>
+<div class="per">${periode}</div>
+${alerte}
+<div class="k">
+ <div><b>${visites}</b><span>visiteurs du tunnel</span></div>
+ <div><b>${U['vue:motivation'] || 0}</b><span>ont commencé le test (${pc(U['vue:motivation'] || 0, visites)} %)</span></div>
+ <div><b>${U['vue:email'] || 0}</b><span>arrivés à l'e-mail (${pc(U['vue:email'] || 0, visites)} %)</span></div>
+ <div><b>${U['fin'] || 0}</b><span>jusqu'au bout (${pc(U['fin'] || 0, visites)} %)</span></div>
+ <div><b>${U['rdv_pris'] || 0}</b><span>créneaux réservés sur Calendly</span></div>
+ <div><b>${ov}</b><span>visiteurs de la page offre</span></div>
+</div>
+${graphe ? `<div class="card"><h2>Jour par jour</h2>${graphe}</div>` : ''}
+<div class="card"><h2>Entonnoir du tunnel</h2>
+<table><tr><th>Étape</th><th>Personnes</th><th></th><th>% des visiteurs</th><th>Perdus ici</th><th>Temps moyen</th><th>Partis ici</th><th>Retours</th></tr>${entonnoir}</table>
+<p class="note">« Perdus ici » en rouge : 30 % ou plus partent à cette étape. « Partis ici » : onglet fermé sur cette étape. « Retours » : clic sur la flèche retour depuis cette étape.</p></div>
+<div class="g2"><div class="card"><h2>D'où ils viennent</h2>${sources}</div><div class="card"><h2>Appareil</h2>${appareils}</div></div>
+<div class="g2"><div class="card"><h2>Profil en fin de tunnel</h2>${profils}</div><div class="card"><h2>Choix au rendez-vous, par profil</h2>${finRdv}</div></div>
+<div class="card"><h2>Réponses aux questions</h2><div class="g2">${reponses}</div></div>
+<div class="g2"><div class="card"><h2>Page offre : jusqu'où ils lisent</h2>${scroll}</div><div class="card"><h2>Page offre : d'où ils arrivent</h2>${offreProfil}</div></div>
+<div class="card"><h2>Clics</h2>${clics}</div>
+<div class="card"><h2>Questions posées à l'assistant</h2>${questions}</div>
+<div class="card"><h2>Prospects du nouveau tunnel (${prospects.length})</h2>
+<div class="k" style="margin-bottom:12px"><div><b>${segCompte('Chaud')}</b><span>chauds</span></div><div><b>${segCompte('Tiède')}</b><span>tièdes</span></div><div><b>${segCompte('Froid')}</b><span>froids</span></div></div>
+${brevoErr ? `<p class="vide">${esc(brevoErr)}</p>` : prospects.length ? `<table><tr><th>Date</th><th>Nom</th><th>Téléphone</th><th>E-mail</th><th>Profil</th><th>Choix</th><th>Dernière étape</th></tr>${lignesP}</table>` : '<p class="vide">Aucun prospect pour le moment.</p>'}</div>
+<p class="note">Actualise la page pour mettre à jour. Suivi anonyme : pas de cookie, pas d'adresse IP, pas d'e-mail.</p>
+</div></body></html>`;
+  res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(html);
+}

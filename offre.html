@@ -152,6 +152,7 @@ details p{color:var(--muted);margin-top:12px}
 #chat .legal{font-size:11.5px;color:var(--muted);padding:0 14px 10px;text-align:center}
 #chat .legal a{color:var(--accent-hi)}
 </style>
+<script src="/t.js"></script>
 </head>
 <body>
 
@@ -351,6 +352,27 @@ details p{color:var(--muted);margin-top:12px}
   }
   form.addEventListener('submit',e=>{e.preventDefault();send(inp.value);});
   sugg.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>send(b.textContent)));
+})();
+</script>
+<script>
+(function(){
+  var p=new URLSearchParams(location.search).get('p')||'';
+  SP('visite','offre',p);
+  var seuils=[25,50,75,100], vus={};
+  function sc(){var h=document.documentElement, pct=(scrollY+innerHeight)/h.scrollHeight*100;
+    seuils.forEach(function(x){ if(pct>=x-2 && !vus[x]){ vus[x]=1; SP('scroll',String(x)); } });}
+  addEventListener('scroll',sc,{passive:true}); sc();
+  document.addEventListener('click',function(e){
+    var a=e.target.closest('a,button'); if(!a) return;
+    var href=a.getAttribute('href')||'';
+    if(href==='/'||href.indexOf('/?')===0||href.indexOf('/index')===0) SP('clic','offre_vers_test');
+    else if(href.indexOf('calendly')>-1) SP('clic','offre_calendly');
+    else if(href.indexOf('.pdf')>-1) SP('clic','offre_guide');
+    else if(href.indexOf('pme.ch')>-1) SP('clic','offre_article_pme');
+    if(a.hasAttribute('data-chat-open')) SP('clic','chat_ouvert');
+    if(a.closest('#chat-form')||a.closest('#chat-sugg')) SP('clic','chat_question');
+  },true);
+  addEventListener('message',function(e){ if(e.data && e.data.event==='calendly.event_scheduled') SP('rdv_pris','offre'); });
 })();
 </script>
 </body>
