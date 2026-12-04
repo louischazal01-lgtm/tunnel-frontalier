@@ -41,7 +41,9 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') { res.status(405).json({ error: 'method_not_allowed' }); return; }
 
   const KEY = process.env.ANTHROPIC_API_KEY;
-  if (!KEY) { res.status(503).json({ error: 'indisponible' }); return; }
+  const VPS = process.env.VPS_CHAT_URL;        // relais sur le VPS (Codex avec l'abonnement ChatGPT)
+  const VPS_SECRET = process.env.VPS_CHAT_SECRET;
+  if (!KEY && !(VPS && VPS_SECRET)) { res.status(503).json({ error: 'indisponible' }); return; }
 
   const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'inconnu';
   if (limite(ip)) { res.status(429).json({ error: 'trop_de_messages' }); return; }
@@ -57,6 +59,25 @@ export default async function handler(req, res) {
   while (messages.length && messages[0].role !== 'user') messages.shift();
   if (!messages.length || messages[messages.length - 1].role !== 'user') {
     res.status(400).json({ error: 'message_manquant' }); return;
+  }
+
+  if (VPS && VPS_SECRET) {
+    try {
+      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 45000);
+      const r = await fetch(VPS, {
+        method: 'POST', signal: ctrl.signal,
+        headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + VPS_SECRET },
+        body: JSON.stringify({ system: SYSTEME, messages })
+      });
+      clearTimeout(t);
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && typeof j.reponse === 'string' && j.reponse.trim()) {
+        res.status(200).json({ reponse: j.reponse.trim().slice(0, 2000) }); return;
+      }
+      if (!KEY) { res.status(502).json({ error: 'erreur_assistant' }); return; }
+    } catch (e) {
+      if (!KEY) { res.status(502).json({ error: 'erreur_assistant' }); return; }
+    }
   }
 
   try {
