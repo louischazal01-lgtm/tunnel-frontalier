@@ -424,7 +424,7 @@ function render(){
         <div class="mark" style="padding:30px 0 34px"><div class="name">${BRAND.name}</div><div class="sub">${BRAND.sub}</div></div>
         <h1 style="text-align:center">C'est noté${first?', '+esc(first):''}.</h1>
         <p class="lede" style="text-align:center">Un conseiller vous appelle sous 24 heures ouvrées au numéro indiqué, pour votre appel gratuit.</p>
-        <a class="btn" href="/offre" rel="noopener">Découvrir l'accompagnement en attendant</a>
+        <a class="btn" href="/offre?p=chaud" rel="noopener">Découvrir l'accompagnement en attendant</a>
       </div>`;
     } else if(seg==='froid'){
       html=`<div class="step">
@@ -446,7 +446,7 @@ function render(){
         <div class="mark" style="padding:30px 0 34px"><div class="name">${BRAND.name}</div><div class="sub">${BRAND.sub}</div></div>
         <h1 style="text-align:center">Bienvenue${first?', '+esc(first):''}.</h1>
         <p class="lede" style="text-align:center">C'est noté. Je reviens vers vous par email très vite.</p>
-        <a class="btn" id="services-link" href="/offre" rel="noopener">Découvrir mes services</a>
+        <a class="btn" id="services-link" href="/offre?p=${segment()}" rel="noopener">Découvrir mes services</a>
       </div>`;
     }
   }
