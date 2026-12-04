@@ -18,6 +18,7 @@ export default async function handler(req, res) {
   if (!EVENEMENTS.has(e) || !s) { res.status(400).end(); return; }
   const ms = Math.max(0, Math.min(600000, parseInt(d.ms, 10) || 0));
   const src = propre(d.src) || 'direct', dev = propre(d.dev) || 'inconnu';
+  const post = String(d.post || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40);
 
   const j = jour(), H = 'h:' + j;
   const cmds = [];
@@ -40,6 +41,13 @@ export default async function handler(req, res) {
   if (e === 'clic') { compte('clic:' + k); unique('clic:' + k); }
   if (e === 'scroll') unique('scroll:' + k);
   if (e === 'rdv_pris') { unique('rdv_pris'); compte('rdv_pris:' + (k || 'inconnu')); }
+  // Suivi par post : arrivées, début du test, e-mail, fin (par profil), réservation
+  if (post) {
+    const etape = e === 'visite' && k === 'tunnel' ? 'visite' : e === 'visite' && k === 'offre' ? 'offre'
+      : e === 'vue' && k === 'motivation' ? 'debut' : e === 'vue' && k === 'email' ? 'email'
+      : e === 'fin' ? 'fin_' + k : e === 'rdv_pris' ? 'rdv' : '';
+    if (etape) { unique(`post:${post}:${etape}`); cmds.push(['SADD', 'posts', post]); }
+  }
   cmds.push(['EXPIRE', H, GARDE]);
 
   try { await pipeline(cmds); } catch (err) { /* le suivi ne doit jamais bloquer le visiteur */ }

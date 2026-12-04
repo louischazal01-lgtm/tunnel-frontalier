@@ -100,6 +100,20 @@ export default async function handler(req, res) {
       parJour = jours.map((j, n) => [j, v[n], f[n]]).reverse();
     } catch (e) { erreur = 'Lecture du suivi impossible pour le moment.'; }
   }
+  // Par post LinkedIn
+  let tablePosts = '';
+  if (redisOk && !erreur) {
+    try {
+      const posts = ((await pipeline([['SMEMBERS', 'posts']]))[0] || []).slice(0, 100);
+      const et = ['visite', 'debut', 'email', 'fin_chaud', 'fin_tiede', 'fin_froid', 'offre', 'rdv'];
+      const r = posts.length ? await pipeline(posts.flatMap(po => et.map(e => ['PFCOUNT', ...jours.map(j => `u:${j}:post:${po}:${e}`)]))) : [];
+      const rows = posts.map((po, x) => { const v = {}; et.forEach((e, y) => v[e] = +r[x * et.length + y] || 0); v.fin = v.fin_chaud + v.fin_tiede + v.fin_froid; return [po, v]; })
+        .filter(([, v]) => v.visite || v.debut || v.fin).sort((a, b) => b[1].fin_chaud - a[1].fin_chaud || b[1].fin - a[1].fin || b[1].visite - a[1].visite);
+      tablePosts = rows.length ? `<table><tr><th>Post</th><th>Arrivées</th><th>Commencent</th><th>E-mail</th><th>Jusqu'au bout</th><th>Chauds</th><th>Tièdes</th><th>Froids</th><th>Page offre</th><th>Réservations</th></tr>${rows.map(([po, v]) => `<tr><td>${esc(po)}</td><td class="n">${v.visite}</td><td class="n">${v.debut}</td><td class="n">${v.email}</td><td class="n">${v.fin} ${v.visite ? '(' + pc(v.fin, v.visite) + ' %)' : ''}</td><td class="n"><b style="color:#FB923C">${v.fin_chaud}</b></td><td class="n">${v.fin_tiede}</td><td class="n">${v.fin_froid}</td><td class="n">${v.offre}</td><td class="n">${v.rdv}</td></tr>`).join('')}</table>` : '';
+    } catch (e) { tablePosts = ''; }
+  }
+  if (!tablePosts) tablePosts = '<p class="vide">Aucun post suivi sur la période. Ajoute <b>?post=nom-du-post</b> à la fin du lien du tunnel dans chaque post ou commentaire.</p>';
+
   const pref = pre => Object.entries(H).filter(([k]) => k.startsWith(pre)).map(([k, n]) => [k.slice(pre.length), n]).sort((a, b) => b[1] - a[1]);
 
   // Entonnoir
@@ -192,6 +206,7 @@ ${graphe ? `<div class="card"><h2>Jour par jour</h2>${graphe}</div>` : ''}
 <div class="card"><h2>Entonnoir du tunnel</h2>
 <table><tr><th>Étape</th><th>Personnes</th><th></th><th>% des visiteurs</th><th>Perdus ici</th><th>Temps moyen</th><th>Partis ici</th><th>Retours</th></tr>${entonnoir}</table>
 <p class="note">« Perdus ici » en rouge : 30 % ou plus partent à cette étape. « Partis ici » : onglet fermé sur cette étape. « Retours » : clic sur la flèche retour depuis cette étape.</p></div>
+<div class="card"><h2>Par post LinkedIn</h2>${tablePosts}<p class="note">Classé par nombre de prospects chauds. Exemple de lien : tunnel-frontalier.vercel.app/?post=garantie</p></div>
 <div class="g2"><div class="card"><h2>D'où ils viennent</h2>${sources}</div><div class="card"><h2>Appareil</h2>${appareils}</div></div>
 <div class="g2"><div class="card"><h2>Profil en fin de tunnel</h2>${profils}</div><div class="card"><h2>Choix au rendez-vous, par profil</h2>${finRdv}</div></div>
 <div class="card"><h2>Réponses aux questions</h2><div class="g2">${reponses}</div></div>
