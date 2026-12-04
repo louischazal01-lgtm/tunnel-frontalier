@@ -94,6 +94,10 @@ header{position:sticky;top:12px;z-index:10;padding:12px 16px 0}
 .who ul{list-style:none;display:flex;flex-direction:column;gap:12px;margin-top:20px}
 .who li{display:flex;gap:12px;color:var(--muted)}
 .who li::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-top:9px}
+.portrait{width:100%;max-width:400px;aspect-ratio:1;object-fit:cover;border-radius:24px;border:1px solid var(--border);box-shadow:0 30px 60px -30px rgba(242,108,13,.35);justify-self:center}
+.bio{color:var(--muted);margin-top:14px}
+.bio:first-of-type{color:var(--text)}
+.sig{margin-top:22px;font-size:clamp(20px,2.6vw,26px);font-weight:800;letter-spacing:-.02em;line-height:1.25}
 .big-quote{font-size:clamp(24px,3.4vw,34px);font-weight:800;letter-spacing:-.03em;line-height:1.2}
 
 .faq{max-width:800px;margin:30px auto 0;display:flex;flex-direction:column;gap:12px}
@@ -132,6 +136,7 @@ details p{color:var(--muted);margin-top:12px}
     <nav>
       <a class="l" href="#parcours">Le parcours</a>
       <a class="l" href="#avis">Avis</a>
+      <a class="l" href="#qui">Qui je suis</a>
       <a class="l" href="#faq">Questions</a>
       <a class="cta js-cta" href="/">Faire le test</a>
     </nav>
@@ -140,14 +145,14 @@ details p{color:var(--muted);margin-top:12px}
 
 <section class="hero">
   <div class="wrap">
-    <span class="pill">Groupe Facebook « Emplois à Genève » · plus de 120 000 membres</span>
+    <span class="pill">Groupe Facebook « Emplois à Genève » · plus de 120 000 membres</span>
     <h1>L'accompagnement individuel pour <span class="acc">décrocher votre poste de cadre en Suisse</span>.</h1>
     <p class="lead">On refait votre CV, votre lettre et votre LinkedIn, on vous apprend à créer vos propres contacts, et on vous suit à chaque étape, du CV à la préparation des entretiens.</p>
     <div class="checks"><span>Suivi individuel</span><span>Dossier aux codes suisses</span><span>Appel fixe chaque semaine</span></div>
     <a class="cta js-cta" href="/">Faire le test</a>
     <p class="note js-note">2 minutes pour savoir si l'accompagnement est fait pour vous</p>
     <div class="stats">
-      <div class="stat"><b>+120 000</b><small>membres du groupe Facebook « Emplois à Genève »</small></div>
+      <div class="stat"><b>+120 000</b><small>membres du groupe Facebook « Emplois à Genève »</small></div>
       <div class="stat"><b>500+</b><small>dossiers accompagnés depuis 2021</small></div>
       <div class="stat"><b>8 à 9</b><small>semaines de suivi individuel</small></div>
     </div>
@@ -164,9 +169,9 @@ details p{color:var(--muted);margin-top:12px}
   <div class="wrap">
     <div class="center"><span class="pill">Ce qu'ils en disent</span><h2 style="margin-top:16px">Des candidats, <span class="acc">pas des promesses</span>.</h2></div>
     <div class="grid" style="margin-top:34px">
-      <blockquote class="card quote">« J'ai fait appel à Raphaël dès le lancement de mon projet de recherche d'emploi en Suisse, et son accompagnement a été un véritable plus. Il a su rapidement m'orienter en me donnant des objectifs clairs et précis, accompagnés de conseils concrets et adaptés à ma situation. »<footer><b>Nabil E.</b> · Responsable Logistique, Supply Chain</footer></blockquote>
-      <blockquote class="card quote">« Je recommande vivement Raphaël pour tout projet lié à l'emploi en Suisse. Son professionnalisme, sa rigueur et son excellente connaissance du marché du travail suisse constituent de véritables atouts. »<footer><b>Nicolas K.</b> · Technicien Infrastructure et Virtualisation, frontalier à Genève</footer></blockquote>
-      <blockquote class="card quote">« Straight to the point. M'a donné en une session les actions à mener. »<footer><b>Romeo G.</b> · SAP Change Manager, 25 ans d'expérience</footer></blockquote>
+      <blockquote class="card quote">« J'ai fait appel à Raphaël dès le lancement de mon projet de recherche d'emploi en Suisse, et son accompagnement a été un véritable plus. Il a su rapidement m'orienter en me donnant des objectifs clairs et précis, accompagnés de conseils concrets et adaptés à ma situation. »<footer><b>Nabil E.</b> · Responsable Logistique, Supply Chain</footer></blockquote>
+      <blockquote class="card quote">« Je recommande vivement Raphaël pour tout projet lié à l'emploi en Suisse. Son professionnalisme, sa rigueur et son excellente connaissance du marché du travail suisse constituent de véritables atouts. »<footer><b>Nicolas K.</b> · Technicien Infrastructure et Virtualisation, frontalier à Genève</footer></blockquote>
+      <blockquote class="card quote">« Straight to the point. M'a donné en une session les actions à mener. »<footer><b>Romeo G.</b> · SAP Change Manager, 25 ans d'expérience</footer></blockquote>
     </div>
   </div>
 </section>
@@ -218,19 +223,21 @@ details p{color:var(--muted);margin-top:12px}
   </div>
 </section>
 
-<section>
+<section id="qui">
   <div class="wrap who">
+    <img class="portrait" src="/raphael.jpg" alt="Raphaël Esparon, fondateur de Swiss Propulsion" width="400" height="400" loading="lazy">
     <div>
-      <span class="pill">Qui vous accompagne</span>
-      <h2 style="margin-top:16px">Raphaël Esparon</h2>
+      <span class="pill">Qui je suis</span>
+      <h2 style="margin-top:16px">Je suis <span class="acc">Raphaël Esparon</span>.</h2>
+      <p class="bio">Depuis 2021, j'accompagne des cadres et des spécialistes français vers un poste en Suisse romande. Plus de 500 dossiers suivis, et un groupe Facebook, « Emplois à Genève », qui réunit plus de 120 000 membres.</p>
+      <p class="bio">Trop de bons profils se font refuser pour de mauvaises raisons : un CV pensé pour la France, des candidatures envoyées dans le vide, personne pour expliquer les codes suisses.</p>
+      <p class="bio">Mon rôle est simple : vous donner ces codes, et rester à vos côtés jusqu'à ce que les entretiens arrivent.</p>
       <ul>
-        <li>Consultant spécialisé dans l'emploi frontalier en Suisse, fondateur de R.E Recrutement</li>
-        <li>Plus de 500 dossiers accompagnés depuis 2021</li>
-        <li>Présenté dans le magazine économique suisse PME, en novembre 2026 : <a href="https://www.pme.ch/dossiers-et-hors-series/ces-consultants-qui-monnaient-leurs-connaissances-du-marche-suisse/trt9dvn" rel="noopener" style="color:var(--accent-hi)">lire l'article</a></li>
-        <li>Fondateur du groupe Facebook « Emplois à Genève », plus de 120 000 membres</li>
+        <li><span>Consultant spécialisé dans l'emploi frontalier en Suisse, fondateur de R.E Recrutement</span></li>
+        <li><span>Présenté dans le magazine économique suisse PME, en novembre 2026 : <a href="https://www.pme.ch/dossiers-et-hors-series/ces-consultants-qui-monnaient-leurs-connaissances-du-marche-suisse/trt9dvn" rel="noopener" style="color:var(--accent-hi)">lire l'article</a></span></li>
       </ul>
+      <p class="sig">« Votre recherche d'emploi en Suisse mérite <span class="acc">mieux que du bricolage</span>. »</p>
     </div>
-    <div class="card"><p class="big-quote">« Votre recherche d'emploi en Suisse mérite <span class="acc">mieux que du bricolage</span>. »</p></div>
   </div>
 </section>
 
