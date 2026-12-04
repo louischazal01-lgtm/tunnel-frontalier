@@ -260,7 +260,7 @@ details p{color:var(--muted);margin-top:12px}
   var p=new URLSearchParams(location.search).get('p');
   var CALENDLY="https://calendly.com/esprraphael/strategie-de-reussite-en-tant-que-frontalier-suisse";
   var cfg=null;
-  if(p==='tiede') cfg={href:CALENDLY,txt:"Réserver mon appel à 50 CHF",note:"45 min, 50 CHF déduits si vous démarrez l'accompagnement dans les 15 jours",fin:"Un appel de 45 minutes pour regarder votre dossier et savoir si l'accompagnement est fait pour vous."};
+  if(p==='tiede') cfg={href:CALENDLY,txt:"Réserver ma consultation",note:"45 minutes en tête à tête, en visio",fin:"Une consultation de 45 minutes pour regarder votre dossier et savoir si l'accompagnement est fait pour vous."};
   if(p==='chaud') cfg={href:"#parcours",txt:"Voir le parcours",note:"Un conseiller vous appelle sous 24 heures ouvrées pour votre appel gratuit",fin:"Vous avez fait le test : un conseiller vous appelle sous 24 heures ouvrées au numéro indiqué."};
   if(!cfg) return;
   document.querySelectorAll('.js-cta').forEach(function(a){a.href=cfg.href;a.textContent=cfg.txt;if(cfg.href.indexOf('http')===0)a.rel='noopener';});

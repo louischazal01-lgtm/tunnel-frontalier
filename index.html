@@ -365,9 +365,9 @@ function render(){
         S.q="Je ne propose pas d'accompagnement sans avoir vu votre dossier.";
         S.help="Un échange de 45 minutes pour analyser votre profil, votre canton cible et vos chances réelles.";
         S.q="Avant de réserver, découvrez l'accompagnement.";
-        S.help="Ce qui est fait pour vous, le parcours en 4 étapes et la garantie. Vous réservez votre appel en bas de la page.";
-        S.opts=[['voir_offre',"Voir l'accompagnement"],['rdv_now',"Réserver directement mon appel"]];
-        S.price=true;
+        S.help="Ce qui est fait pour vous, le parcours en 4 étapes et la garantie. Vous réservez votre consultation en bas de la page.";
+        S.opts=[['voir_offre',"Voir l'accompagnement"],['rdv_now',"Réserver directement ma consultation"]];
+        S.price=false;
       }
     }
     const price = S.price ? `<div class="opts" style="margin-bottom:22px"><div class="opt multiline" style="cursor:default;background:#1F140C;border-color:#5A2E10"><span style="color:var(--gold);font-weight:600;font-size:16px;line-height:1.4">Appel diagnostic : 45 min, 50 CHF.<br><span style="color:var(--muted);font-weight:400;font-size:15px">Vous repartez avec un plan, que vous travailliez avec moi ou non. Les 50 CHF sont déduits si vous démarrez l'accompagnement dans les 15 jours.</span></span></div></div>`:'';
