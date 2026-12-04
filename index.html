@@ -319,6 +319,7 @@ function track(action){
 
 function advance(S){
   if(S && S.id) push(S.id);
+  if(S && S.id==='rdv' && D.rdv==='voir_offre'){ location.href='/offre?p=tiede'; return; }
   if(S && S.id==='rdv' && D.rdv==='rdv_now' && !(segment()==='chaud' && !CLOSER_CAL)){
     i = STEPS.findIndex(s=>s.id==='fin');
   } else {
@@ -363,7 +364,9 @@ function render(){
       } else {
         S.q="Je ne propose pas d'accompagnement sans avoir vu votre dossier.";
         S.help="Un échange de 45 minutes pour analyser votre profil, votre canton cible et vos chances réelles.";
-        S.opts=[['rdv_now',"Réserver mon échange maintenant"],['rdv_later',"Plus tard, je préfère d'abord découvrir"]];
+        S.q="Avant de réserver, découvrez l'accompagnement.";
+        S.help="Ce qui est fait pour vous, le parcours en 4 étapes et la garantie. Vous réservez votre appel en bas de la page.";
+        S.opts=[['voir_offre',"Voir l'accompagnement"],['rdv_now',"Réserver directement mon appel"]];
         S.price=true;
       }
     }
