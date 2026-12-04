@@ -7,7 +7,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 Inter,system-ui,sans-serif}
 .w{max-width:620px;margin:0 auto;padding:36px 18px 60px}h1{font-size:26px;margin:0 0 4px;font-weight:800}h1 span{color:var(--or)}
 .sub{color:var(--m);margin:0 0 26px}label{display:block;font-weight:600;margin:0 0 8px}
-input{width:100%;background:var(--s);border:1px solid var(--bd);border-radius:12px;color:var(--t);padding:14px 16px;font:16px Inter,sans-serif}input:focus{outline:none;border-color:var(--or)}
+input{width:100%;color-scheme:dark;background:var(--s);border:1px solid var(--bd);border-radius:12px;color:var(--t);padding:14px 16px;font:16px Inter,sans-serif}input:focus{outline:none;border-color:var(--or)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 22px}.chips button{background:none;border:1px solid var(--bd);color:var(--t);border-radius:999px;padding:7px 13px;font:14px Inter,sans-serif;cursor:pointer}.chips button:hover{border-color:var(--or)}
 .res{background:var(--s);border:1px solid var(--bd);border-radius:16px;padding:18px}.res .l{font-size:12px;letter-spacing:.08em;color:var(--or);font-weight:700}
 .url{font-size:18px;font-weight:700;word-break:break-all;margin:6px 0 14px}.url.vide{color:var(--m);font-weight:400;font-size:15px}
@@ -19,9 +19,11 @@ h2{font-size:13px;letter-spacing:.08em;color:var(--or);margin:34px 0 10px}
 .note{color:var(--m);font-size:13px;margin-top:14px}a{color:var(--orh)}
 </style></head><body><div class="w">
 <h1>Swiss <span>Propulsion</span> · Liens de posts</h1>
-<p class="sub">Tape le sujet du post, copie le lien, colle-le dans LinkedIn. La date est ajoutée toute seule.</p>
+<p class="sub">Tape le sujet du post et sa date de publication, copie le lien, colle-le dans LinkedIn.</p>
 <label for="sujet">Sujet du post</label>
 <input id="sujet" placeholder="Ex : garantie, témoignage Nabil, codes suisses" autocomplete="off" autofocus>
+<label for="jour" style="margin-top:16px">Date du post</label>
+<input id="jour" type="date">
 <div class="chips"><button data-s="commentaire">Commentaire</button><button data-s="temoignage">Témoignage</button><button data-s="conseil">Conseil</button><button data-s="facebook">Groupe Facebook</button><button data-s="message">Message privé</button></div>
 <div class="res"><div class="l">TON LIEN</div><div class="url vide" id="url">Tape un sujet ci-dessus</div>
 <button class="btn" id="copier" disabled>Copier le lien</button>
@@ -33,17 +35,18 @@ h2{font-size:13px;letter-spacing:.08em;color:var(--or);margin:34px 0 10px}
 <script>
 const BASE='https://tunnel-frontalier.vercel.app/p/';
 const $=id=>document.getElementById(id);
-const date=()=>{const d=new Date();return String(d.getDate()).padStart(2,'0')+String(d.getMonth()+1).padStart(2,'0')};
+const date=()=>{const v=$('jour').value;if(!v)return '';const [y,m,d]=v.split('-');return d+m};
+$('jour').value=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
 const slug=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,30);
 let H=[];try{H=JSON.parse(localStorage.getItem('sp_liens')||'[]')}catch(e){}
-function lien(){const s=slug($('sujet').value);return s?BASE+date()+'-'+s:''}
+function lien(){const s=slug($('sujet').value),d=date();return s?BASE+s+(d?'-'+d:''):''}
 function maj(){const u=lien();$('url').textContent=u||'Tape un sujet ci-dessus';$('url').classList.toggle('vide',!u);$('copier').disabled=$('copier2').disabled=!u;$('ok').textContent=''}
 function garde(u){H=[{u,t:Date.now()},...H.filter(x=>x.u!==u)].slice(0,30);try{localStorage.setItem('sp_liens',JSON.stringify(H))}catch(e){}hist()}
 function hist(){if(!H.length)return;$('hist').innerHTML=H.map(x=>`<div class="h"><code>${x.u.replace('https://','')}</code><span>${new Date(x.t).toLocaleDateString('fr-FR')}</span><button data-u="${x.u}">Copier</button></div>`).join('');
  $('hist').querySelectorAll('button').forEach(b=>b.onclick=()=>copie(b.dataset.u,b))}
 async function copie(t,b){try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}
  if(b){const o=b.textContent;b.textContent='Copié';setTimeout(()=>b.textContent=o,1500)}}
-$('sujet').addEventListener('input',maj);
+$('sujet').addEventListener('input',maj);$('jour').addEventListener('input',maj);
 document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>{$('sujet').value=b.dataset.s;maj()});
 $('copier').onclick=async()=>{const u=lien();await copie(u);garde(u);$('ok').textContent='Lien copié, colle-le dans ton post'};
 $('copier2').onclick=async()=>{const u=lien();await copie('Vous voulez travailler en Suisse ? On vous aide 👉 '+u);garde(u);$('ok').textContent='Phrase et lien copiés, colle-les en commentaire'};
