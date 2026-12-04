@@ -127,6 +127,9 @@ details p{color:var(--muted);margin-top:12px}
 
 @media (prefers-reduced-motion:reduce){.cta,.card{transition:none}html{scroll-behavior:auto}}
 .ghost{background:none;border:0;cursor:pointer;font-family:inherit}
+.giftbar{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;background:var(--accent);color:#fff;padding:10px 44px 10px 16px;font-size:14.5px;position:relative;text-align:center}
+.giftbar a{color:#fff;font-weight:700;text-decoration:underline;white-space:nowrap}
+.giftbar button{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:0;color:#fff;font-size:20px;cursor:pointer}
 #chat-btn{position:fixed;right:20px;bottom:20px;z-index:60;display:flex;align-items:center;gap:8px;background:var(--accent);color:#fff;border:0;border-radius:999px;padding:13px 18px;font:600 15px Inter,sans-serif;cursor:pointer;box-shadow:0 8px 30px rgba(242,108,13,.35)}
 #chat-btn:hover{background:#D95F0A}
 #chat{position:fixed;right:20px;bottom:20px;z-index:61;width:min(380px,calc(100vw - 24px));height:min(560px,calc(100vh - 40px));background:var(--surface);border:1px solid var(--border);border-radius:16px;display:none;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.5)}
@@ -305,6 +308,10 @@ details p{color:var(--muted);margin-top:12px}
   if(p==='tiede') cfg={href:CALENDLY,txt:"Réserver ma consultation",note:"45 minutes en tête à tête, en visio",fin:"Une consultation de 45 minutes pour regarder votre dossier et savoir si l'accompagnement est fait pour vous."};
   if(p==='chaud') cfg={href:"#parcours",txt:"Voir le parcours",note:"Un conseiller vous appelle sous 24 heures ouvrées pour votre appel gratuit",fin:"Vous avez fait le test : un conseiller vous appelle sous 24 heures ouvrées au numéro indiqué."};
   if(!cfg) return;
+  var g=document.createElement('div'); g.className='giftbar';
+  g.innerHTML='<span><b>Votre cadeau :</b> le guide « Les 7 erreurs qui font refuser les candidatures françaises en Suisse »</span><a href="/guide-7-erreurs.pdf" target="_blank" rel="noopener">Télécharger le PDF</a><button type="button" aria-label="Fermer">×</button>';
+  g.querySelector('button').onclick=function(){g.remove();};
+  document.body.insertBefore(g,document.body.firstChild);
   document.querySelectorAll('.js-cta').forEach(function(a){a.href=cfg.href;a.textContent=cfg.txt;if(cfg.href.indexOf('http')===0)a.rel='noopener';});
   var n=document.querySelector('.js-note'); if(n) n.textContent=cfg.note;
   var f=document.querySelector('.js-final'); if(f) f.textContent=cfg.fin;

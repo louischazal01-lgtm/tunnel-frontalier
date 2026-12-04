@@ -136,6 +136,11 @@ h2 .req{color:var(--muted);font-weight:400}
 .confetti i{position:absolute;width:9px;height:14px;opacity:0;animation:drop linear forwards}
 @keyframes drop{0%{opacity:1;transform:translateY(-12vh) rotate(0)}100%{opacity:.9;transform:translateY(112vh) rotate(760deg)}}
 @media (prefers-reduced-motion:reduce){.confetti{display:none}}
+.gift{background:var(--surface-hi);border:1px solid var(--gold-dim);border-radius:14px;padding:18px 18px 16px;margin:18px 0 14px;text-align:left}
+.gift-l{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--gold)}
+.gift-t{font-size:17px;font-weight:700;line-height:1.3;margin:6px 0 6px}
+.gift-p{color:var(--muted);font-size:14px;line-height:1.5;margin:0 0 14px}
+.gift-btn{margin:0}
 </style>
 </head>
 <body>
@@ -233,7 +238,7 @@ const STEPS = [
 
   { id:'email', ph:2, kind:'email', req:true,
     q:"Votre résultat est prêt. Où vous l'envoie-t-on ?",
-    help:"Votre adresse e-mail, pour recevoir votre résultat et la suite." },
+    help:"Vous recevez votre résultat, et en cadeau le guide « Les 7 erreurs qui font refuser les candidatures françaises en Suisse »." },
 
   { id:'identite', ph:2, kind:'identity', q:"Dernière étape" },
 
@@ -261,6 +266,12 @@ const PROFILS = {
   tiede: { nom:"En préparation", texte:"Votre projet est réel, mais quelques points restent à clarifier avant de vous lancer. Un premier regard sur votre dossier vous fera gagner du temps." },
   froid: { nom:"En réflexion", texte:"Votre projet est encore en train de mûrir. Le bon moment pour vous informer, sans pression." }
 };
+function giftHTML(){
+  return `<div class="gift"><div class="gift-l">VOTRE CADEAU</div>
+    <div class="gift-t">Les 7 erreurs qui font refuser les candidatures françaises en Suisse</div>
+    <p class="gift-p">Le guide que je donne à tous ceux qui démarrent. 5 minutes de lecture, à vérifier avec votre CV sous les yeux.</p>
+    <a class="btn gift-btn" href="/guide-7-erreurs.pdf" target="_blank" rel="noopener" data-gift>Télécharger le guide (PDF)</a></div>`;
+}
 function profilHTML(){
   const p=PROFILS[segment()];
   return `<div class="opts" style="margin-bottom:22px"><div class="opt multiline" style="cursor:default;background:#1F140C;border-color:#5A2E10;display:block"><span style="display:block;color:var(--muted);font-size:13px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px">Votre profil</span><span style="display:block;color:var(--gold);font-weight:700;font-size:22px;line-height:1.3;margin-bottom:6px">${p.nom}</span><span style="display:block;color:var(--muted);font-size:15px;line-height:1.5">${p.texte}</span></div></div>`;
@@ -428,15 +439,17 @@ function render(){
         <div class="mark" style="padding:30px 0 34px"><div class="name">${BRAND.name}</div><div class="sub">${BRAND.sub}</div></div>
         <h1 style="text-align:center">C'est noté${first?', '+esc(first):''}.</h1>
         <p class="lede" style="text-align:center">Un conseiller vous appelle sous 24 heures ouvrées au numéro indiqué, pour votre appel gratuit.</p>
-        <a class="btn" href="/offre?p=chaud" rel="noopener">Découvrir l'accompagnement en attendant</a>
+        ${giftHTML()}
+        <a class="btn ghost" href="/offre?p=chaud" rel="noopener">Découvrir l'accompagnement en attendant</a>
       </div>`;
     } else if(seg==='froid'){
       html=`<div class="step">
         <div class="mark" style="padding:30px 0 34px"><div class="name">${BRAND.name}</div><div class="sub">${BRAND.sub}</div></div>
         <h1 style="text-align:center">Merci${first?', '+esc(first):''}.</h1>
         ${profilHTML()}
-        <p class="lede" style="text-align:center">Je vous envoie mes ressources par e-mail. Quand votre projet se précisera, revenez me voir : on en parlera de vive voix.</p>
-        <a class="btn" href="https://reste-vivre.vercel.app" rel="noopener">Calculer ce que vous gagneriez en Suisse</a>
+        <p class="lede" style="text-align:center">Quand votre projet se précisera, revenez me voir : on en parlera de vive voix.</p>
+        ${giftHTML()}
+        <a class="btn ghost" href="https://reste-vivre.vercel.app" rel="noopener">Calculer ce que vous gagneriez en Suisse</a>
       </div>`;
     } else if(D.rdv==='rdv_now'){
       html=`<div class="step">
@@ -444,13 +457,15 @@ function render(){
         <p class="help" style="margin-bottom:18px">45 minutes en visio, en tête-à-tête. Je reviens vers vous par email en parallèle.</p>
         <div class="cal-wrap"><div id="cal-embed"><div class="cal-loading">Chargement des créneaux…</div></div></div>
         <button class="btn ghost" data-later>Plus tard, je préfère d'abord découvrir</button>
+        <p class="help" style="text-align:center;margin-top:14px">Votre cadeau : <a href="/guide-7-erreurs.pdf" target="_blank" rel="noopener" data-gift style="color:var(--gold-hi)">le guide des 7 erreurs (PDF)</a></p>
       </div>`;
     } else {
       html=`<div class="step">
         <div class="mark" style="padding:30px 0 34px"><div class="name">${BRAND.name}</div><div class="sub">${BRAND.sub}</div></div>
         <h1 style="text-align:center">Bienvenue${first?', '+esc(first):''}.</h1>
         <p class="lede" style="text-align:center">C'est noté. Je reviens vers vous par email très vite.</p>
-        <a class="btn" id="services-link" href="/offre?p=${segment()}" rel="noopener">Découvrir mes services</a>
+        ${giftHTML()}
+        <a class="btn ghost" id="services-link" href="/offre?p=${segment()}" rel="noopener">Découvrir l'accompagnement</a>
       </div>`;
     }
   }
@@ -511,6 +526,7 @@ function bind(S){
   main.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>{i++;render()});
   main.querySelector('[data-restart]')?.addEventListener('click',()=>{Object.keys(D).forEach(k=>delete D[k]);i=0;render()});
   main.querySelector('[data-later]')?.addEventListener('click',()=>{track('decouvre_cal');D.rdv='rdv_later';i=STEPS.findIndex(s=>s.id==='source');render()});
+  main.querySelectorAll('[data-gift]').forEach(a=>a.addEventListener('click',()=>track('guide')));
 
   main.querySelectorAll('.opt[data-v]').forEach(b=>b.onclick=()=>{
     D[S.id]=b.dataset.v;
