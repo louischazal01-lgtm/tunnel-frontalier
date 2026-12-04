@@ -8,5 +8,11 @@
       "destination": "/?post=:post",
       "permanent": false
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/lien",
+      "destination": "/api/lien"
+    }
   ]
 }
