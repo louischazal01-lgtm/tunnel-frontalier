@@ -192,7 +192,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:left;colo
 </style></head><body><div class="w">
 <h1>Swiss <span>Propulsion</span> · Suivi du tunnel</h1>
 <p class="sub">Nouveau tunnel et page offre. Visiteurs anonymes, prospects depuis le ${esc(DEBUT.split('-').reverse().join('/'))}.</p>
-<div class="per">${periode}</div>
+<div class="per">${periode}<a href="/lien">Créer un lien de post</a></div>
 ${alerte}
 <div class="k">
  <div><b>${visites}</b><span>visiteurs du tunnel</span></div>
