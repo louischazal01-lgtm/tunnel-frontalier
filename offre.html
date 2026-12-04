@@ -126,6 +126,28 @@ details p{color:var(--muted);margin-top:12px}
 .wordmark{font-weight:800;font-size:clamp(60px,15vw,190px);letter-spacing:-.05em;line-height:.8;color:#1E1B1A;text-align:center;white-space:nowrap;overflow:hidden;margin-top:30px}
 
 @media (prefers-reduced-motion:reduce){.cta,.card{transition:none}html{scroll-behavior:auto}}
+.ghost{background:none;border:0;cursor:pointer;font-family:inherit}
+#chat-btn{position:fixed;right:20px;bottom:20px;z-index:60;display:flex;align-items:center;gap:8px;background:var(--accent);color:#fff;border:0;border-radius:999px;padding:13px 18px;font:600 15px Inter,sans-serif;cursor:pointer;box-shadow:0 8px 30px rgba(242,108,13,.35)}
+#chat-btn:hover{background:#D95F0A}
+#chat{position:fixed;right:20px;bottom:20px;z-index:61;width:min(380px,calc(100vw - 24px));height:min(560px,calc(100vh - 40px));background:var(--surface);border:1px solid var(--border);border-radius:16px;display:none;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#chat.open{display:flex}
+#chat header{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border);background:var(--surface-hi)}
+#chat header b{font-size:15px}#chat header small{display:block;color:var(--muted);font-size:12px;font-weight:400}
+#chat-close{background:none;border:0;color:var(--muted);font-size:22px;cursor:pointer;line-height:1}
+#chat-log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:85%;padding:10px 13px;border-radius:12px;font-size:14.5px;line-height:1.5;white-space:pre-wrap}
+.msg.bot{background:var(--surface-hi);border:1px solid var(--border);align-self:flex-start}
+.msg.moi{background:var(--accent);color:#fff;align-self:flex-end}
+.msg.wait{color:var(--muted)}
+#chat-sugg{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 10px}
+#chat-sugg button{background:none;border:1px solid var(--border);color:var(--text);border-radius:999px;padding:6px 11px;font:13px Inter,sans-serif;cursor:pointer}
+#chat-sugg button:hover{border-color:var(--accent)}
+#chat form{display:flex;gap:8px;padding:12px;border-top:1px solid var(--border)}
+#chat input{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:11px 12px;font:14.5px Inter,sans-serif}
+#chat input:focus{outline:none;border-color:var(--accent)}
+#chat form button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:0 14px;font:600 14px Inter,sans-serif;cursor:pointer}
+#chat .legal{font-size:11.5px;color:var(--muted);padding:0 14px 10px;text-align:center}
+#chat .legal a{color:var(--accent-hi)}
 </style>
 </head>
 <body>
@@ -261,7 +283,7 @@ details p{color:var(--muted);margin-top:12px}
     <div class="final-box">
       <p class="js-final">Faites le test en 2 minutes : selon votre situation, on vous propose la suite la plus utile pour vous.</p>
       <a class="cta js-cta" href="/">Faire le test</a>
-      <a class="ghost" href="https://calendly.com/esprraphael/informations-bordertoswiss" rel="noopener">Une question sur le programme ? 15 min, gratuit</a>
+      <button type="button" class="ghost" data-chat-open>Une question sur le programme ? Posez-la à l’assistant</button>
     </div>
   </div>
 </section>
@@ -286,6 +308,42 @@ details p{color:var(--muted);margin-top:12px}
   document.querySelectorAll('.js-cta').forEach(function(a){a.href=cfg.href;a.textContent=cfg.txt;if(cfg.href.indexOf('http')===0)a.rel='noopener';});
   var n=document.querySelector('.js-note'); if(n) n.textContent=cfg.note;
   var f=document.querySelector('.js-final'); if(f) f.textContent=cfg.fin;
+})();
+</script>
+<button id="chat-btn" type="button" data-chat-open aria-label="Poser une question à l'assistant">Une question ?</button>
+<div id="chat" role="dialog" aria-label="Assistant Swiss Propulsion">
+  <header><div><b>Assistant Swiss Propulsion</b><small>Répond en quelques secondes</small></div><button id="chat-close" type="button" aria-label="Fermer">×</button></header>
+  <div id="chat-log"><div class="msg bot">Bonjour. Posez-moi vos questions sur l’accompagnement : contenu, durée, garantie, déroulé.</div></div>
+  <div id="chat-sugg"><button type="button">C’est pour qui ?</button><button type="button">Comment se passe une semaine ?</button><button type="button">Comment marche la garantie ?</button><button type="button">Combien ça coûte ?</button></div>
+  <form id="chat-form"><input id="chat-in" maxlength="600" autocomplete="off" placeholder="Votre question"><button type="submit">Envoyer</button></form>
+  <div class="legal">Assistant IA, il peut se tromper. Pour votre situation, <a href="/">faites le test</a>.</div>
+</div>
+<script>
+(function(){
+  const box=document.getElementById('chat'),btn=document.getElementById('chat-btn'),log=document.getElementById('chat-log'),
+        form=document.getElementById('chat-form'),inp=document.getElementById('chat-in'),sugg=document.getElementById('chat-sugg');
+  const hist=[];let busy=false;
+  function open(){box.classList.add('open');btn.style.display='none';inp.focus();}
+  function close(){box.classList.remove('open');btn.style.display='';}
+  document.querySelectorAll('[data-chat-open]').forEach(b=>b.addEventListener('click',open));
+  document.getElementById('chat-close').addEventListener('click',close);
+  function add(txt,cls){const d=document.createElement('div');d.className='msg '+cls;d.textContent=txt;log.appendChild(d);log.scrollTop=log.scrollHeight;return d;}
+  const ERR={503:"L’assistant n’est pas encore disponible. Faites le test : un conseiller répondra à vos questions.",
+             429:"Beaucoup de questions d’un coup. Réessayez dans quelques minutes, ou faites le test."};
+  async function send(q){
+    q=q.trim().slice(0,600); if(!q||busy) return;
+    busy=true; sugg.style.display='none'; add(q,'moi'); hist.push({role:'user',content:q}); inp.value='';
+    const w=add('…','bot wait');
+    try{
+      const r=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({messages:hist.slice(-12)})});
+      const j=await r.json().catch(()=>({}));
+      if(r.ok&&j.reponse){w.textContent=j.reponse;w.classList.remove('wait');hist.push({role:'assistant',content:j.reponse});}
+      else{w.textContent=ERR[r.status]||"Je n’arrive pas à répondre pour le moment. Réessayez, ou faites le test.";w.classList.remove('wait');hist.pop();}
+    }catch(e){w.textContent="Connexion impossible. Réessayez dans un instant.";w.classList.remove('wait');hist.pop();}
+    busy=false; log.scrollTop=log.scrollHeight;
+  }
+  form.addEventListener('submit',e=>{e.preventDefault();send(inp.value);});
+  sugg.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>send(b.textContent)));
 })();
 </script>
 </body>
