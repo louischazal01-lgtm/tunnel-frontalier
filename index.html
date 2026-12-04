@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Devenir frontalier en Suisse — l'accompagnement pour décrocher votre emploi</title>
+<title>Swiss Propulsion : votre projet de poste en Suisse</title>
 <meta name="description" content="Accompagnement individuel pour candidats français visant un emploi de frontalier en Suisse : diagnostic, refonte du CV aux codes suisses, LinkedIn et préparation aux entretiens.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://deviens-frontalier.vercel.app/">
@@ -12,18 +12,18 @@
 <meta property="og:image" content="https://deviens-frontalier.vercel.app/og.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#000;
-  --surface:#161616;
-  --surface-hi:#1E1E1E;
-  --border:#2C2C2C;
-  --gold:#D0A03E;
-  --gold-hi:#E0B054;
-  --gold-dim:#7A5E24;
-  --text:#fff;
-  --muted:#8E8E8E;
+  --bg:#131110;
+  --surface:#1B1918;
+  --surface-hi:#23201F;
+  --border:#2E2A28;
+  --gold:#F26C0D;
+  --gold-hi:#FB923C;
+  --gold-dim:#8A3F0B;
+  --text:#F0EDEA;
+  --muted:#9A8F87;
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html{background:var(--bg)}
@@ -38,7 +38,7 @@ body{
 /* Bandeau d'absence — masqué par défaut, révélé par script avant la date de retour */
 .vac{
   padding:11px 16px;text-align:center;font-size:13.5px;line-height:1.4;
-  color:var(--gold);background:rgba(208,160,62,.07);
+  color:var(--gold);background:rgba(242,108,13,.07);
   border-bottom:1px solid var(--gold-dim);
 }
 .vac b{font-weight:600;color:var(--gold-hi)}
@@ -49,19 +49,19 @@ body{
 }
 .back{
   flex:none;width:48px;height:48px;border-radius:14px;
-  background:#1C1C1C;border:1px solid #2A2A2A;color:#fff;
+  background:#1B1918;border:1px solid #2E2A28;color:#fff;
   font-size:19px;cursor:pointer;display:grid;place-items:center;
 }
-.back:hover{background:#242424}
+.back:hover{background:#23201F}
 .back[hidden]{display:none}
-.phases{display:flex;align-items:center;background:#111;border-radius:999px;padding:9px 18px}
+.phases{display:flex;align-items:center;background:#1B1918;border-radius:999px;padding:9px 18px}
 .node{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;transition:.35s}
-.node.todo{background:#0A0A0A;border:1px solid #232323}
+.node.todo{background:#131110;border:1px solid #2E2A28}
 .node.now{border:2.5px solid var(--gold);background:transparent}
 .node.now::after{content:"";width:11px;height:11px;border-radius:50%;background:var(--gold)}
 .node.done{background:var(--gold-dim)}
 .node.done::after{content:"";width:11px;height:9px;border-left:2.5px solid #fff;border-bottom:2.5px solid #fff;transform:rotate(-45deg) translate(1px,-2px)}
-.link{width:46px;height:2px;background:#232323;transition:.35s}
+.link{width:46px;height:2px;background:#2E2A28;transition:.35s}
 .link.done{background:var(--gold-dim)}
 .phase-label{margin-left:14px;color:var(--gold);font-size:14.5px;font-weight:500;line-height:1.15;max-width:88px}
 
@@ -86,8 +86,8 @@ h2 .req{color:var(--muted);font-weight:400}
 }
 .opt.multiline{border-radius:28px;align-items:flex-start}
 .opt:hover{background:var(--surface-hi)}
-.opt[aria-checked="true"]{border-color:var(--gold);background:#1C1608}
-.ring{flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid #4A4A4A;position:relative}
+.opt[aria-checked="true"]{border-color:var(--gold);background:#2A1608}
+.ring{flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid #5A524C;position:relative}
 .opt.multiline .ring{margin-top:2px}
 .opt[aria-checked="true"] .ring{border-color:var(--gold)}
 .opt[aria-checked="true"] .ring::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--gold)}
@@ -99,7 +99,7 @@ h2 .req{color:var(--muted);font-weight:400}
   width:100%;background:var(--surface);border:1px solid var(--border);color:#fff;
   font:inherit;font-size:16.5px;padding:18px 22px;border-radius:999px;
 }
-.field input::placeholder{color:#5A5A5A}
+.field input::placeholder{color:#6E645D}
 .field input:focus{outline:none;border-color:var(--gold)}
 .check{display:flex;gap:14px;align-items:flex-start;margin-bottom:16px;cursor:pointer;font-size:16px;line-height:1.35}
 .check input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--gold);border-radius:4px}
@@ -107,27 +107,27 @@ h2 .req{color:var(--muted);font-weight:400}
 
 .btn{
   display:block;width:100%;background:var(--gold);color:#fff;border:0;border-radius:10px;
-  font:inherit;font-size:18px;font-weight:500;padding:19px;cursor:pointer;
+  font:inherit;font-size:18px;font-weight:600;padding:19px;cursor:pointer;
   text-align:center;text-decoration:none;transition:background .15s;
 }
-.btn:hover{background:var(--gold-hi)}
+.btn:hover{background:#D95F0A}
 .btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--border);margin-top:12px;font-size:16px}
 .btn.ghost:hover{background:var(--surface);color:#fff}
 .err{color:#E0574B;font-size:15px;margin-bottom:16px}
 :focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 
-.privacy{border-top:1px solid #1A1A1A;margin-top:26px;padding-top:20px;color:var(--muted);font-size:14.5px;font-style:italic;line-height:1.45}
+.privacy{border-top:1px solid #2E2A28;margin-top:26px;padding-top:20px;color:var(--muted);font-size:14.5px;font-style:normal;line-height:1.45}
 
 .mark{text-align:center;padding:26px 0 40px}
-.mark .glyph{color:var(--gold);font-size:22px;line-height:1;letter-spacing:.2em}
-.mark .name{font-family:"Cormorant Garamond",serif;font-weight:400;font-size:42px;letter-spacing:.06em;margin-top:2px}
-.mark .sub{font-family:"Cormorant Garamond",serif;font-size:15px;letter-spacing:.36em;color:#D8D8D8;margin-top:-2px}
+.mark .glyph{display:none}
+.mark .name{display:inline;font-family:"Inter",system-ui,sans-serif;font-weight:800;font-size:30px;letter-spacing:-.03em;color:var(--text)}
+.mark .sub{display:inline;font-family:"Inter",system-ui,sans-serif;font-weight:800;font-size:30px;letter-spacing:-.03em;color:var(--gold);margin-left:2px}
 
-.hero-sub{text-align:center;color:var(--muted);font-size:16.5px;font-style:italic;line-height:1.5;margin-bottom:22px}
+.hero-sub{text-align:center;color:var(--muted);font-size:16.5px;font-style:normal;line-height:1.5;margin-bottom:22px}
 .hero-proof{text-align:center;font-size:17px;line-height:1.6;margin-bottom:34px}
 .hero-proof b{font-weight:600;color:#fff}
 
-.cal-wrap{margin-top:8px;border:1px solid #1E1E1E;border-radius:18px;overflow:hidden;background:#0A0A0A}
+.cal-wrap{margin-top:8px;border:1px solid #2E2A28;border-radius:18px;overflow:hidden;background:#131110}
 .cal-wrap[hidden]{display:none}
 #cal-embed{min-width:320px;height:760px}
 .cal-loading{padding:34px 22px;text-align:center;color:var(--muted);font-size:15px}
@@ -136,7 +136,13 @@ h2 .req{color:var(--muted);font-weight:400}
 .confetti i{position:absolute;width:9px;height:14px;opacity:0;animation:drop linear forwards}
 @keyframes drop{0%{opacity:1;transform:translateY(-12vh) rotate(0)}100%{opacity:.9;transform:translateY(112vh) rotate(760deg)}}
 @media (prefers-reduced-motion:reduce){.confetti{display:none}}
+.gift{background:var(--surface-hi);border:1px solid var(--gold-dim);border-radius:14px;padding:18px 18px 16px;margin:18px 0 14px;text-align:left}
+.gift-l{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--gold)}
+.gift-t{font-size:17px;font-weight:700;line-height:1.3;margin:6px 0 6px}
+.gift-p{color:var(--muted);font-size:14px;line-height:1.5;margin:0 0 14px}
+.gift-btn{margin:0}
 </style>
+<script src="/t.js"></script>
 </head>
 <body>
 <div class="shell">
@@ -160,69 +166,85 @@ h2 .req{color:var(--muted);font-weight:400}
 <div class="confetti" id="confetti"></div>
 
 <script>
-const BRAND    = { glyph:"⌣", name:"FRONTALIER", sub:"CONSEIL" };
+const BRAND    = { glyph:"", name:"Swiss", sub:"Propulsion" };
 const CALENDLY = "https://calendly.com/esprraphael/strategie-de-reussite-en-tant-que-frontalier-suisse";
+// Agenda du closer pour les prospects chauds (appel gratuit). Vide tant qu'il n'est pas fourni :
+// le prospect chaud laisse alors son numéro et il est rappelé.
+const CLOSER_CAL = "";
 
 const D = {};
-const PHASES = ["Motivation","Qui êtes-vous","À très vite"];
+const PHASES = ["Votre projet","Votre profil","Votre résultat"];
 
 const STEPS = [
   { id:'intro', ph:-1, kind:'intro' },
 
-  { id:'motivation', ph:0, kind:'choice',
-    q:"Qu'est-ce qui vous amène ?",
-    help:"Pour vous orienter au mieux dès votre arrivée.",
+  { id:'motivation', ph:0, kind:'choice', req:true,
+    q:"Où en est votre projet Suisse ?",
+    help:"Une réponse, celle qui vous ressemble le plus.",
     opts:[
-      ['postule_sans_retour',"J'ai postulé en Suisse, sans retour"],
-      ['je_commence',"Je commence tout juste"],
-      ['comprendre_systeme',"Je veux comprendre le système"],
-      ['curiosite',"Je découvre, par curiosité"]
+      ['postule_sans_retour',"J'ai postulé, sans réponse","Vous n'êtes pas seul dans ce cas. Et ça se corrige."],
+      ['je_commence',"Je m'y mets","Bon moment pour partir sur de bonnes bases."],
+      ['comprendre_systeme',"Je me renseigne"],
+      ['curiosite',"J'y pense, sans plus"]
     ]},
 
-  { id:'email', ph:1, kind:'email', req:true,
-    q:"Quel email souhaitez-vous utiliser ?",
-    help:"C'est l'adresse à laquelle je reviendrai vers vous." },
+  { id:'poste', ph:1, kind:'choice', req:true,
+    q:"Quel poste occupez-vous aujourd'hui ?",
+    help:"Pour savoir quel type d'offre vous viser.",
+    opts:[
+      ['cadre',"Cadre ou manager","Bonne nouvelle : c'est exactement le profil que j'accompagne."],
+      ['specialiste',"Expert dans mon métier","Bonne nouvelle : c'est exactement le profil que j'accompagne."],
+      ['employe',"Employé ou technicien"],
+      ['junior',"Je débute"]
+    ]},
 
   { id:'situation', ph:1, kind:'choice', req:true,
-    q:"Où en êtes-vous aujourd'hui ?",
-    help:"Nous adaptons les ressources que vous recevrez à votre situation.",
+    q:"Et en ce moment, vous êtes…",
+    help:"Ça change la façon de chercher.",
     opts:[
-      ['en_poste',"En poste en France",2],
-      ['fin_contrat',"En fin de contrat ou préavis",2],
-      ['recherche_court',"En recherche depuis moins de 6 mois",1],
-      ['recherche_long',"En recherche depuis plus de 6 mois",0],
-      ['deja_en_suisse',"Je travaille déjà en Suisse — je veux changer de poste ou de canton",2]
+      ['en_poste',"En poste, je veux changer"],
+      ['fin_contrat',"En fin de contrat"],
+      ['en_recherche',"En recherche d'emploi"],
+      ['deja_en_suisse',"Déjà en Suisse, je veux évoluer"]
     ]},
 
   { id:'distance', ph:1, kind:'choice', req:true,
-    q:"À quelle distance de la frontière habitez-vous ?",
-    help:"À titre indicatif. Au-delà d'1h30 de trajet quotidien, très peu de candidats tiennent sur la durée.",
+    q:"Combien de temps entre chez vous et la frontière ?",
+    help:"Le trajet quotidien compte beaucoup, sur la durée.",
     opts:[
-      ['moins_1h',"Moins d'1 heure",2],
-      ['1_2h',"Entre 1 et 2 heures",1],
-      ['loin_pret',"Plus loin, mais prêt à déménager",1],
-      ['loin_fixe',"Plus loin, et je ne déménage pas",0]
+      ['moins_1h',"Moins d'1 heure","Moins d'une heure : un trajet quotidien qui reste confortable."],
+      ['1_2h',"1 à 2 heures"],
+      ['loin_pret',"Plus, mais je peux bouger"],
+      ['loin_fixe',"Plus, et je reste"]
     ]},
 
   { id:'echeance', ph:1, kind:'choice', req:true,
-    q:"Quand envisagez-vous de commencer en Suisse ?",
-    help:"Pour caler les ressources et le rythme sur votre projet.",
+    q:"Si on vous proposait un poste demain, vous signez quand ?",
+    help:"Soyez honnête, il n'y a pas de mauvaise réponse.",
     opts:[
-      ['moins_3m',"Dans moins de 3 mois",2],
-      ['3_6m',"Dans 3 à 6 mois",1],
-      ['6_12m',"Dans 6 à 12 mois",1],
-      ['pas_date',"Je ne sais pas encore",0]
+      ['moins_3m',"Tout de suite"],
+      ['3_6m',"D'ici 3 à 6 mois"],
+      ['6_12m',"D'ici un an"],
+      ['pas_date',"Je ne sais pas"]
     ]},
 
-  { id:'identite', ph:1, kind:'identity', q:"Vos informations" },
+  { id:'recherche', ph:1, kind:'choice', req:true,
+    q:"De quoi avez-vous le plus besoin ?",
+    help:"Dernière question sur votre projet.",
+    opts:[
+      ['accompagnement',"Quelqu'un à mes côtés jusqu'aux entretiens"],
+      ['avis',"Un regard d'expert sur mon dossier"],
+      ['infos',"Juste des infos pour l'instant"]
+    ]},
+
+  { id:'email', ph:2, kind:'email', req:true,
+    q:"Votre résultat est prêt. Où vous l'envoie-t-on ?",
+    help:"Vous recevez votre résultat, et en cadeau le guide « Les 7 erreurs qui font refuser les candidatures françaises en Suisse »." },
+
+  { id:'identite', ph:2, kind:'identity', q:"Dernière étape" },
 
   { id:'rdv', ph:2, kind:'choice', req:true, price:true,
-    q:"Je ne propose pas d'accompagnement sans avoir vu votre dossier.",
-    help:"Un échange de 45 minutes pour analyser votre profil, votre canton cible et vos chances réelles.",
-    opts:[
-      ['rdv_now',"Réserver mon échange maintenant"],
-      ['rdv_later',"Plus tard, je préfère d'abord découvrir"]
-    ]},
+    q:"", help:"", opts:[] },
 
   { id:'source', ph:2, kind:'choice', optional:true,
     q:"Une dernière chose : comment m'avez-vous connu ?",
@@ -240,20 +262,40 @@ const STEPS = [
   { id:'fin', ph:3, kind:'done' }
 ];
 
+const PROFILS = {
+  chaud: { nom:"Prêt à décoller", texte:"Votre profil, votre calendrier et votre besoin collent avec l'accompagnement. Ce qui vous manque, ce sont les codes suisses et quelqu'un pour avancer avec vous." },
+  tiede: { nom:"En préparation", texte:"Votre projet est réel, mais quelques points restent à clarifier avant de vous lancer. Un premier regard sur votre dossier vous fera gagner du temps." },
+  froid: { nom:"En réflexion", texte:"Votre projet est encore en train de mûrir. Le bon moment pour vous informer, sans pression." }
+};
+function giftHTML(){
+  return `<div class="gift"><div class="gift-l">VOTRE CADEAU</div>
+    <div class="gift-t">Les 7 erreurs qui font refuser les candidatures françaises en Suisse</div>
+    <p class="gift-p">Le guide que je donne à tous ceux qui démarrent. 5 minutes de lecture, à vérifier avec votre CV sous les yeux.</p>
+    <a class="btn gift-btn" href="/guide-7-erreurs.pdf" target="_blank" rel="noopener" data-gift>Télécharger le guide (PDF)</a></div>`;
+}
+function profilHTML(){
+  const p=PROFILS[segment()];
+  return `<div class="opts" style="margin-bottom:22px"><div class="opt multiline" style="cursor:default;background:#1F140C;border-color:#5A2E10;display:block"><span style="display:block;color:var(--muted);font-size:13px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px">Votre profil</span><span style="display:block;color:var(--gold);font-weight:700;font-size:22px;line-height:1.3;margin-bottom:6px">${p.nom}</span><span style="display:block;color:var(--muted);font-size:15px;line-height:1.5">${p.texte}</span></div></div>`;
+}
+
 let i = 0;
 const main=document.getElementById('main'), phasesEl=document.getElementById('phases'),
       backBtn=document.getElementById('back'), confetti=document.getElementById('confetti');
 
-backBtn.onclick = () => { if(i>0){ i--; render(); } };
+backBtn.onclick = () => { if(i>0){ SP('retour',STEPS[i].id); i--; render(); } };
+let vueId='', vueT=Date.now(), fini=false;
+SP('visite','tunnel');
+addEventListener('pagehide',()=>{ if(!fini && vueId) SP('quitte',vueId,'',Date.now()-vueT); });
+addEventListener('message',e=>{ if(e.data && e.data.event==='calendly.event_scheduled') SP('rdv_pris',segment()); });
 
 function segment(){
-  const w={situation:{en_poste:2,fin_contrat:2,recherche_court:1,recherche_long:0,deja_en_suisse:3},
-           distance:{moins_1h:2,'1_2h':1,loin_pret:1,loin_fixe:0},
-           echeance:{moins_3m:2,'3_6m':1,'6_12m':1,pas_date:0}};
-  const s=(w.situation[D.situation]??0)+(w.distance[D.distance]??0)+(w.echeance[D.echeance]??0);
-  if(s>=5&&D.echeance==='moins_3m') return 'chaud';
-  if(s>=3) return 'date';
-  return 'froid';
+  // Froid : se renseigne, pas de date, ou veut seulement des infos -> ressources par e-mail, pas d'appel
+  if(D.recherche==='infos' || D.echeance==='pas_date' || D.motivation==='curiosite') return 'froid';
+  // Chaud : profil expérimenté, départ dans les 3 mois, veut être accompagné, distance tenable -> appel gratuit avec le closer
+  const experimente = D.poste==='cadre' || D.poste==='specialiste';
+  if(experimente && D.echeance==='moins_3m' && D.recherche==='accompagnement' && D.distance!=='loin_fixe') return 'chaud';
+  // Tiède : tout le reste -> appel diagnostic à 50 CHF
+  return 'tiede';
 }
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -293,7 +335,8 @@ function track(action){
 
 function advance(S){
   if(S && S.id) push(S.id);
-  if(S && S.id==='rdv' && D.rdv==='rdv_now'){
+  if(S && S.id==='rdv' && D.rdv==='voir_offre'){ fini=true; SP('fin',segment(),'voir_offre'); location.href='/offre?p=tiede'; return; }
+  if(S && S.id==='rdv' && D.rdv==='rdv_now' && !(segment()==='chaud' && !CLOSER_CAL)){
     i = STEPS.findIndex(s=>s.id==='fin');
   } else {
     i++;
@@ -303,6 +346,8 @@ function advance(S){
 
 function render(){
   const S=STEPS[i];
+  if(S.id!==vueId){ vueId=S.id; vueT=Date.now(); SP('vue',S.id); }
+  if(S.kind==='done' && !fini){ fini=true; SP('fin',segment(),D.rdv||''); }
   drawPhases(S.ph);
   backBtn.hidden = (i===0 || S.kind==='done');
   confetti.innerHTML='';
@@ -316,18 +361,39 @@ function render(){
         <div class="name">${BRAND.name}</div>
         <div class="sub">${BRAND.sub}</div>
       </div>
-      <h1 style="text-align:center">Travaillez en Suisse.</h1>
-      <p class="hero-sub">Accompagnement de candidats français vers l'emploi frontalier</p>
-      <p class="hero-proof">Vous rejoignez une communauté de <b>120 000 frontaliers</b>, et un accompagnement individuel où chaque dossier est traité en direct.<br>2 minutes. Sans engagement. Sans frais d'inscription.</p>
-      <button class="btn" data-next>Découvrir l'accompagnement</button>
+      <h1 style="text-align:center">Votre prochain poste est peut-être à 30 minutes de chez vous.</h1>
+      <p class="hero-sub">6 questions pour savoir où vous en êtes, et ce qui vous sépare d'un poste en Suisse.</p>
+      <p class="hero-proof">Vous rejoignez une communauté de <b>120 000 frontaliers</b>, et un accompagnement individuel où chaque dossier est traité en direct.<br>2 minutes. Sans engagement. Résultat immédiat.</p>
+      <p class="hero-sub" style="margin:-6px 0 22px;font-size:14.5px">Vu dans le magazine <b style="color:var(--text)">PME</b>, novembre 2026</p>
+      <button class="btn" data-next>Faire le test</button>
       <p class="privacy">🔒 Vos données restent confidentielles et ne seront pas partagées.</p>
     </div>`;
   }
 
   else if(S.kind==='choice'){
-    const price = S.price ? `<div class="opts" style="margin-bottom:22px"><div class="opt multiline" style="cursor:default;background:#0F0C05;border-color:#3A2E14"><span style="color:var(--gold);font-weight:600;font-size:16px;line-height:1.4">Appel diagnostic : 45 min, 50 CHF.<br><span style="color:var(--muted);font-weight:400;font-size:15px">Vous repartez avec un plan, que vous travailliez avec moi ou non. Les 50 CHF sont déduits si vous démarrez l'accompagnement dans les 15 jours.</span></span></div></div>`:'';
+    if(S.id==='rdv'){
+      const seg=segment();
+      if(seg==='froid'){ i=STEPS.findIndex(s=>s.id==='source'); render(); return; }
+      S.profil=true;
+      if(seg==='chaud'){
+        S.q="Votre projet correspond à l'accompagnement.";
+        S.help="Je vous propose un appel gratuit de 30 minutes pour en parler et voir comment on peut avancer ensemble.";
+        S.opts=[['rdv_now', CLOSER_CAL ? "Réserver mon appel gratuit" : "Être rappelé pour un appel gratuit"],['rdv_later',"Plus tard, je préfère d'abord découvrir"]];
+        S.price=false;
+      } else {
+        S.q="Je ne propose pas d'accompagnement sans avoir vu votre dossier.";
+        S.help="Un échange de 45 minutes pour analyser votre profil, votre canton cible et vos chances réelles.";
+        S.q="Avant de réserver, découvrez l'accompagnement.";
+        S.help="Ce qui est fait pour vous, le parcours en 4 étapes et la garantie. Vous réservez votre consultation en bas de la page.";
+        S.opts=[['voir_offre',"Voir l'accompagnement"],['rdv_now',"Réserver directement ma consultation"]];
+        S.price=false;
+      }
+    }
+    const price = S.price ? `<div class="opts" style="margin-bottom:22px"><div class="opt multiline" style="cursor:default;background:#1F140C;border-color:#5A2E10"><span style="color:var(--gold);font-weight:600;font-size:16px;line-height:1.4">Appel diagnostic : 45 min, 50 CHF.<br><span style="color:var(--muted);font-weight:400;font-size:15px">Vous repartez avec un plan, que vous travailliez avec moi ou non. Les 50 CHF sont déduits si vous démarrez l'accompagnement dans les 15 jours.</span></span></div></div>`:'';
     const multi = S.opts.some(o=>o[1].length>34);
+    const prof = S.profil ? profilHTML() : '';
     html=`<div class="step">
+      ${prof}
       <h2>${esc(S.q)}${S.req?' <span class="req">*</span>':''}</h2>
       <p class="help">${esc(S.help)}</p>
       ${price}
@@ -350,14 +416,14 @@ function render(){
 
   else if(S.kind==='identity'){
     html=`<div class="step">
-      <h1 style="font-size:34px;margin-bottom:26px">Vos informations</h1>
+      <h1 style="font-size:34px;margin-bottom:26px">Dernière étape</h1>
       <div class="field">
         <label for="f_nom">Prénom et Nom <span class="req">*</span></label>
         <input type="text" id="f_nom" autocomplete="name" placeholder="Marc Dubois" value="${esc(D.nom||'')}">
       </div>
       <div class="field">
         <label for="f_tel">Votre numéro de téléphone</label>
-        <div class="sub">Facultatif. Utile uniquement si vous souhaitez qu'on se parle.</div>
+        <div class="sub">${segment()==='chaud'?"Obligatoire : c'est par téléphone que se fait l'appel gratuit.":"Facultatif. Utile uniquement si vous souhaitez qu'on se parle."}</div>
         <input type="tel" id="f_tel" inputmode="tel" autocomplete="tel" placeholder="06 12 34 56 78" value="${esc(D.tel||'')}">
       </div>
       <label class="check"><input type="checkbox" id="c_cgu" ${D.cgu?'checked':''}><span>J'accepte la politique de confidentialité. <span class="req">*</span></span></label>
@@ -374,19 +440,39 @@ function render(){
     console.log('[lead]', window.LEAD);
     push('complete');
 
-    if(D.rdv==='rdv_now'){
+    const seg=segment();
+    if(seg==='chaud' && D.rdv==='rdv_now' && !CLOSER_CAL){
+      html=`<div class="step">
+        <div class="mark" style="padding:30px 0 34px"><div class="name">${BRAND.name}</div><div class="sub">${BRAND.sub}</div></div>
+        <h1 style="text-align:center">C'est noté${first?', '+esc(first):''}.</h1>
+        <p class="lede" style="text-align:center">Un conseiller vous appelle sous 24 heures ouvrées au numéro indiqué, pour votre appel gratuit.</p>
+        ${giftHTML()}
+        <a class="btn ghost" href="/offre?p=chaud" rel="noopener">Découvrir l'accompagnement en attendant</a>
+      </div>`;
+    } else if(seg==='froid'){
+      html=`<div class="step">
+        <div class="mark" style="padding:30px 0 34px"><div class="name">${BRAND.name}</div><div class="sub">${BRAND.sub}</div></div>
+        <h1 style="text-align:center">Merci${first?', '+esc(first):''}.</h1>
+        ${profilHTML()}
+        <p class="lede" style="text-align:center">Quand votre projet se précisera, revenez me voir : on en parlera de vive voix.</p>
+        ${giftHTML()}
+        <a class="btn ghost" href="https://reste-vivre.vercel.app" rel="noopener">Calculer ce que vous gagneriez en Suisse</a>
+      </div>`;
+    } else if(D.rdv==='rdv_now'){
       html=`<div class="step">
         <h2 style="margin-bottom:8px">Parfait${first?', '+esc(first):''}. Choisissez votre créneau.</h2>
         <p class="help" style="margin-bottom:18px">45 minutes en visio, en tête-à-tête. Je reviens vers vous par email en parallèle.</p>
         <div class="cal-wrap"><div id="cal-embed"><div class="cal-loading">Chargement des créneaux…</div></div></div>
         <button class="btn ghost" data-later>Plus tard, je préfère d'abord découvrir</button>
+        <p class="help" style="text-align:center;margin-top:14px">Votre cadeau : <a href="/guide-7-erreurs.pdf" target="_blank" rel="noopener" data-gift style="color:var(--gold-hi)">le guide des 7 erreurs (PDF)</a></p>
       </div>`;
     } else {
       html=`<div class="step">
-        <div class="mark" style="padding:30px 0 34px"><div class="glyph">${BRAND.glyph}</div></div>
+        <div class="mark" style="padding:30px 0 34px"><div class="name">${BRAND.name}</div><div class="sub">${BRAND.sub}</div></div>
         <h1 style="text-align:center">Bienvenue${first?', '+esc(first):''}.</h1>
         <p class="lede" style="text-align:center">C'est noté. Je reviens vers vous par email très vite.</p>
-        <a class="btn" id="services-link" href="/offre" rel="noopener">Découvrir mes services</a>
+        ${giftHTML()}
+        <a class="btn ghost" id="services-link" href="/offre?p=${segment()}" rel="noopener">Découvrir l'accompagnement</a>
       </div>`;
     }
   }
@@ -402,17 +488,19 @@ function render(){
 function calendlyURL(){
   const p = new URLSearchParams({
     hide_gdpr_banner: '1',
-    background_color: '000000',
+    background_color: '131110',
     text_color: 'ffffff',
-    primary_color: 'D0A03E'
+    primary_color: 'F26C0D'
   });
   if(D.nom)   p.set('name',  D.nom);
   if(D.email) p.set('email', D.email);
   if(D.tel)   p.set('a1',    D.tel);
   p.set('utm_source', D.source || 'tunnel');
+  p.set('embed_domain', location.hostname); p.set('embed_type', 'Inline');
   if(window.LEAD) p.set('utm_medium', window.LEAD.segment);
   if(D.situation) p.set('utm_campaign', D.situation);
-  return CALENDLY + (CALENDLY.includes('?') ? '&' : '?') + p.toString();
+  const base = (segment()==='chaud' && CLOSER_CAL) ? CLOSER_CAL : CALENDLY;
+  return base + (base.includes('?') ? '&' : '?') + p.toString();
 }
 
 function mountCalendly(){
@@ -420,7 +508,7 @@ function mountCalendly(){
   if(!host) return;
   const url = calendlyURL();
 
-  host.innerHTML = `<p class="cal-loading" style="padding:14px 18px;font-size:13.5px;border-bottom:1px solid #1A1A1A;margin:0">
+  host.innerHTML = `<p class="cal-loading" style="padding:14px 18px;font-size:13.5px;border-bottom:1px solid #2E2A28;margin:0">
     Le calendrier ne s'affiche pas ?
     <a href="${url}" target="_blank" rel="noopener" style="color:var(--gold)">Ouvrir la page de réservation</a>
   </p>`;
@@ -429,12 +517,12 @@ function mountCalendly(){
   f.src = url;
   f.title = "Réserver un créneau";
   f.setAttribute('frameborder','0');
-  f.style.cssText = 'width:100%;min-width:320px;height:760px;border:0;display:block;background:#000';
+  f.style.cssText = 'width:100%;min-width:320px;height:760px;border:0;display:block;background:#131110';
   host.appendChild(f);
 }
 
 function pop(){
-  const cols=['#D0A03E','#4FC3F7','#EC5F9A','#7ED957','#B388FF','#FFD54F','#FF7043'];
+  const cols=['#F26C0D','#4FC3F7','#EC5F9A','#7ED957','#B388FF','#FFD54F','#FF7043'];
   let h='';
   for(let n=0;n<64;n++){
     h+=`<i style="left:${Math.random()*100}%;background:${cols[n%cols.length]};animation-duration:${2.6+Math.random()*2.4}s;animation-delay:${Math.random()*1.1}s;border-radius:${Math.random()>.5?'50%':'2px'}"></i>`;
@@ -445,14 +533,26 @@ function pop(){
 function bind(S){
   main.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>{i++;render()});
   main.querySelector('[data-restart]')?.addEventListener('click',()=>{Object.keys(D).forEach(k=>delete D[k]);i=0;render()});
-  main.querySelector('[data-later]')?.addEventListener('click',()=>{track('decouvre_cal');D.rdv='rdv_later';i=STEPS.findIndex(s=>s.id==='source');render()});
+  main.querySelector('[data-later]')?.addEventListener('click',()=>{track('decouvre_cal');SP('clic','plus_tard_calendly');D.rdv='rdv_later';i=STEPS.findIndex(s=>s.id==='source');render()});
+  main.querySelectorAll('[data-gift]').forEach(a=>a.addEventListener('click',()=>{track('guide');SP('clic','guide')}));
+  main.querySelectorAll('a[href^="/offre"]').forEach(a=>a.addEventListener('click',()=>SP('clic','vers_offre')));
+  main.querySelectorAll('a[href*="reste-vivre"]').forEach(a=>a.addEventListener('click',()=>SP('clic','calculateur')));
+  main.querySelectorAll('a[href*="calendly"]').forEach(a=>a.addEventListener('click',()=>SP('clic','calendly_page')));
 
   main.querySelectorAll('.opt[data-v]').forEach(b=>b.onclick=()=>{
     D[S.id]=b.dataset.v;
+    SP('rep',S.id,b.dataset.v,Date.now()-vueT);
+    const o=(S.opts||[]).find(x=>x[0]===b.dataset.v);
+    const react=o && o[2];
+    if(react && !main.querySelector('.react')){
+      const r=document.createElement('p'); r.className='react';
+      r.style.cssText='margin:18px 0 0;padding:14px 16px;border-radius:12px;background:#1F140C;border:1px solid #5A2E10;color:var(--gold);font-weight:600;font-size:15px;line-height:1.45';
+      r.textContent=react; main.querySelector('.step').appendChild(r);
+    }
     if(S.id==='rdv') track(b.dataset.v==='rdv_now'?'rdv':'decouvre');
     main.querySelectorAll('.opt').forEach(o=>o.setAttribute('aria-checked','false'));
     b.setAttribute('aria-checked','true');
-    setTimeout(()=>advance(S),180);
+    setTimeout(()=>advance(S), react ? 1700 : 180);
   });
 
   const sub=main.querySelector('[data-submit]');
@@ -467,9 +567,12 @@ function bind(S){
       const n=main.querySelector('#f_nom').value.trim();
       if(n.length<2){err.textContent="Votre prénom, au minimum.";return}
       if(!main.querySelector('#c_cgu').checked){err.textContent="Il faut accepter la politique de confidentialité.";return}
-      D.nom=n; D.tel=main.querySelector('#f_tel').value.trim(); D.cgu=true;
+      const t=main.querySelector('#f_tel').value.trim();
+      if(segment()==='chaud' && t.replace(/\D/g,'').length<8){err.textContent="Il manque votre numéro de téléphone pour l'appel gratuit.";return}
+      D.nom=n; D.tel=t; D.cgu=true;
       D.news=main.querySelector('#c_news').checked;
     }
+    SP('rep',S.id,'ok',Date.now()-vueT);
     push(S.id);
     i++;render();
   };
