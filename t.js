@@ -18,6 +18,15 @@
   var post = q.get('post') || q.get('utm_content') || '';
   try { if (post) sessionStorage.setItem('sp_post', post); else post = sessionStorage.getItem('sp_post') || ''; } catch (e) {}
   if (post && !src) src = 'linkedin';
+  // Nettoie la barre d'adresse : le visiteur ne voit pas les paramètres de suivi
+  try {
+    if (q.has('post') || q.has('utm_source') || q.has('utm_content') || q.has('utm_medium') || q.has('utm_campaign')) {
+      if (src) sessionStorage.setItem('sp_src', src);
+      ['post','utm_source','utm_content','utm_medium','utm_campaign'].forEach(function (x) { q.delete(x); });
+      var rest = q.toString();
+      history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+    } else if (!src) { src = sessionStorage.getItem('sp_src') || ''; }
+  } catch (e) {}
   if (!src) {
     try {
       var h = document.referrer ? new URL(document.referrer).hostname : '';
