@@ -29,7 +29,7 @@
   "rewrites": [
     {
       "source": "/p/:post",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/lien",
