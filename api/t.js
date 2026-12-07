@@ -3,11 +3,14 @@
 import { pipeline, jour, GARDE, redisConfig } from '../lib/redis.js';
 
 const EVENEMENTS = new Set(['visite', 'vue', 'rep', 'retour', 'quitte', 'fin', 'clic', 'scroll', 'rdv_pris']);
+const ROBOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|whatsapp|telegram|slack|discord|skype|headless|lighthouse|pagespeed|vercel|curl|wget|python|node-fetch|axios|go-http|java\/|okhttp|scrapy|phantom|puppeteer|playwright|selenium|monitor|uptime|check/i;
 const propre = x => String(x || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40);
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') { res.status(405).end(); return; }
+  const ua = String(req.headers['user-agent'] || '');
+  if (!ua || ROBOT.test(ua)) { res.status(204).end(); return; }
   if (!redisConfig()) { res.status(204).end(); return; }
 
   let d = req.body;

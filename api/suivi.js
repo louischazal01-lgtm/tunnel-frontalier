@@ -70,6 +70,36 @@ export default async function handler(req, res) {
     res.status(401).send('Accès restreint.'); return;
   }
 
+  // Remise à zéro (POST depuis le formulaire en bas du tableau)
+  if (req.method === 'POST') {
+    const orig = String(req.headers.origin || '');
+    if (orig && orig !== 'https://' + req.headers.host) { res.status(403).send('Origine refusée.'); return; }
+    let b = req.body;
+    if (typeof b === 'string') b = Object.fromEntries(new URLSearchParams(b));
+    b = b || {};
+    if (String(b.confirmer || '').trim() !== 'EFFACER') { res.status(400).send('Tape EFFACER pour confirmer.'); return; }
+    const lignes = [];
+    if (redisConfig()) {
+      try {
+        const [h, u] = await pipeline([['KEYS', 'h:*'], ['KEYS', 'u:*']]);
+        const cles = [...(h || []), ...(u || []), 'posts', 'chatq'];
+        for (let i = 0; i < cles.length; i += 200) await pipeline([['DEL', ...cles.slice(i, i + 200)]]);
+        lignes.push(`Statistiques effacées (${cles.length} clés).`);
+      } catch (e) { lignes.push('Erreur Redis : ' + e.message); }
+    }
+    const mails = String(b.supprimer || '').split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(x => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(x));
+    for (const m of mails) {
+      try {
+        const r = await fetch('https://api.brevo.com/v3/contacts/' + encodeURIComponent(m), { method: 'DELETE', headers: { 'api-key': process.env.BREVO_API_KEY || '', accept: 'application/json' } });
+        lignes.push(`${m} : ${r.status === 204 ? 'supprimé de Brevo' : r.status === 404 ? 'introuvable dans Brevo' : 'erreur Brevo ' + r.status}`);
+      } catch (e) { lignes.push(`${m} : erreur ${e.message}`); }
+    }
+    console.log('suivi reset', lignes.join(' | '));
+    res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui;background:#0E0E10;color:#eee;padding:24px"><h2>Remise à zéro</h2><ul>${lignes.map(l => '<li>' + esc(l) + '</li>').join('')}</ul><p><a style="color:#FB923C" href="/api/suivi?j=30">Retour au suivi</a></p></body>`);
+    return;
+  }
+
   const url = new URL(req.url, 'http://x');
   const nbJours = [1, 7, 30, 90].includes(+url.searchParams.get('j')) ? +url.searchParams.get('j') : 7;
   const jours = [];
@@ -216,6 +246,13 @@ ${graphe ? `<div class="card"><h2>Jour par jour</h2>${graphe}</div>` : ''}
 <div class="card"><h2>Prospects du nouveau tunnel (${prospects.length})</h2>
 <div class="k" style="margin-bottom:12px"><div><b>${segCompte('Chaud')}</b><span>chauds</span></div><div><b>${segCompte('Tiède')}</b><span>tièdes</span></div><div><b>${segCompte('Froid')}</b><span>froids</span></div></div>
 ${brevoErr ? `<p class="vide">${esc(brevoErr)}</p>` : prospects.length ? `<table><tr><th>Date</th><th>Nom</th><th>Téléphone</th><th>E-mail</th><th>Profil</th><th>Choix</th><th>Dernière étape</th></tr>${lignesP}</table>` : '<p class="vide">Aucun prospect pour le moment.</p>'}</div>
+<details class="card"><summary>Remettre les statistiques à zéro</summary>
+<form method="post" action="/api/suivi" style="margin-top:12px">
+<p class="note">Efface tous les compteurs et les questions à l'assistant. Définitif. Les e-mails indiqués sont aussi supprimés de Brevo.</p>
+<p><input name="supprimer" placeholder="e-mails à supprimer de Brevo (facultatif)" style="width:100%;padding:8px;background:#1A1A1E;color:#eee;border:1px solid #333;border-radius:8px"></p>
+<p><input name="confirmer" placeholder="Tape EFFACER" autocomplete="off" style="width:100%;padding:8px;background:#1A1A1E;color:#eee;border:1px solid #333;border-radius:8px"></p>
+<button style="padding:8px 14px;background:#8A3F0B;color:#fff;border:0;border-radius:8px">Remettre à zéro</button>
+</form></details>
 <p class="note">Actualise la page pour mettre à jour. Suivi anonyme : pas de cookie, pas d'adresse IP, pas d'e-mail.</p>
 </div></body></html>`;
   res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8');
