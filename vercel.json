@@ -24,14 +24,13 @@
       ],
       "destination": "https://deviens-frontalier.com/:path*",
       "permanent": true
-    },
-    {
-      "source": "/p/:post",
-      "destination": "/?post=:post",
-      "permanent": false
     }
   ],
   "rewrites": [
+    {
+      "source": "/p/:post",
+      "destination": "/index.html"
+    },
     {
       "source": "/lien",
       "destination": "/api/lien"
