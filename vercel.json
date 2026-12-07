@@ -4,6 +4,28 @@
   "trailingSlash": false,
   "redirects": [
     {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.deviens-frontalier.com"
+        }
+      ],
+      "destination": "https://deviens-frontalier.com/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "tunnel-frontalier.vercel.app"
+        }
+      ],
+      "destination": "https://deviens-frontalier.com/:path*",
+      "permanent": true
+    },
+    {
       "source": "/p/:post",
       "destination": "/?post=:post",
       "permanent": false

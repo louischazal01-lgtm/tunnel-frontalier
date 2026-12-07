@@ -236,7 +236,7 @@ ${graphe ? `<div class="card"><h2>Jour par jour</h2>${graphe}</div>` : ''}
 <div class="card"><h2>Entonnoir du tunnel</h2>
 <table><tr><th>Étape</th><th>Personnes</th><th></th><th>% des visiteurs</th><th>Perdus ici</th><th>Temps moyen</th><th>Partis ici</th><th>Retours</th></tr>${entonnoir}</table>
 <p class="note">« Perdus ici » en rouge : 30 % ou plus partent à cette étape. « Partis ici » : onglet fermé sur cette étape. « Retours » : clic sur la flèche retour depuis cette étape.</p></div>
-<div class="card"><h2>Par post LinkedIn</h2>${tablePosts}<p class="note">Classé par nombre de prospects chauds. Exemple de lien : tunnel-frontalier.vercel.app/?post=garantie</p></div>
+<div class="card"><h2>Par post LinkedIn</h2>${tablePosts}<p class="note">Classé par nombre de prospects chauds. Exemple de lien : deviens-frontalier.com/p/garantie</p></div>
 <div class="g2"><div class="card"><h2>D'où ils viennent</h2>${sources}</div><div class="card"><h2>Appareil</h2>${appareils}</div></div>
 <div class="g2"><div class="card"><h2>Profil en fin de tunnel</h2>${profils}</div><div class="card"><h2>Choix au rendez-vous, par profil</h2>${finRdv}</div></div>
 <div class="card"><h2>Réponses aux questions</h2><div class="g2">${reponses}</div></div>
