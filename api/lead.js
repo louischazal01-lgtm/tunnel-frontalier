@@ -50,7 +50,11 @@ export default async function handler(req, res) {
     ECHEANCE: lbl('echeance', d.echeance),
     SEGMENT: lbl('segment', d.segment),
     SOURCE: lbl('source', d.source),
-    RDV_CHOIX: lbl('rdv', d.rdv),
+    // Choix lisible : type de rendez-vous selon le profil + ce que la personne cherche
+    RDV_CHOIX: [
+      d.rdv === 'rdv_now' ? (d.segment === 'chaud' ? 'Appel gratuit, à rappeler' : 'Consultation 45 min (agenda)') : lbl('rdv', d.rdv),
+      d.recherche ? 'cherche : ' + lbl('recherche', d.recherche) : ''
+    ].filter(Boolean).join(' · '),
     ETAPE: d.stage || ''
   };
   // Compteurs de clic internes : on horodate le bouton cliqué (visible/comptable dans Brevo)
