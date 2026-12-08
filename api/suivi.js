@@ -101,6 +101,10 @@ export default async function handler(req, res) {
   }
 
   const url = new URL(req.url, 'http://x');
+
+  // ---------- Fiche d'une personne : réponses et parcours détaillé ----------
+  const fiche = url.searchParams.get('p');
+  if (fiche) { await afficherFiche(res, String(fiche).trim().toLowerCase().slice(0, 200), url.searchParams.get('j') || '30'); return; }
   const nbJours = [1, 7, 30, 90].includes(+url.searchParams.get('j')) ? +url.searchParams.get('j') : 7;
   const jours = [];
   for (let n = 0; n < nbJours; n++) jours.push(jour(new Date(Date.now() - n * 864e5)));
@@ -195,7 +199,7 @@ export default async function handler(req, res) {
   const A = c => c.attributes || {};
   const lignesP = prospects.slice(0, 200).map(c => {
     const a = A(c), seg = a.SEGMENT || '';
-    return `<tr><td>${esc((c.createdAt || '').slice(0, 10))}</td><td>${esc([a.PRENOM, a.NOM].filter(Boolean).join(' '))}</td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td><td>${esc(a.RDV_CHOIX || '')}</td><td>${esc(a.ETAPE || '')}</td></tr>`;
+    return `<tr><td>${esc((c.createdAt || '').slice(0, 10))}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=${nbJours}">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td><td>${esc(a.RDV_CHOIX || '')}</td><td>${esc(a.ETAPE || '')}</td></tr>`;
   }).join('');
   const segCompte = s => prospects.filter(c => A(c).SEGMENT === s).length;
 
@@ -253,7 +257,88 @@ ${brevoErr ? `<p class="vide">${esc(brevoErr)}</p>` : prospects.length ? `<table
 <p><input name="confirmer" placeholder="Tape EFFACER" autocomplete="off" style="width:100%;padding:8px;background:#1A1A1E;color:#eee;border:1px solid #333;border-radius:8px"></p>
 <button style="padding:8px 14px;background:#8A3F0B;color:#fff;border:0;border-radius:8px">Remettre à zéro</button>
 </form></details>
-<p class="note">Actualise la page pour mettre à jour. Suivi anonyme : pas de cookie, pas d'adresse IP, pas d'e-mail.</p>
+<p class="note">Actualise la page pour mettre à jour. Pas de cookie, pas d'adresse IP. Clique sur un nom pour voir ses réponses et son parcours (enregistré depuis le 8/12).</p>
+</div></body></html>`;
+  res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(html);
+}
+
+// ---------- Fiche d'une personne ----------
+const NOM_ETAPE = Object.fromEntries(ETAPES);
+const TITRE_Q = Object.fromEntries(QUESTIONS);
+const NOM_CLIC = Object.fromEntries(CLICS);
+const heure = t => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(t));
+const lib = (q, v) => (LIB[q] && LIB[q][v]) || v;
+
+function decrire(x) {
+  const pg = x.pg === 'offre' ? 'Page offre' : 'Tunnel';
+  switch (x.e) {
+    case 'visite': return [pg, x.k === 'offre' ? "Ouvre la page de l'accompagnement" : 'Arrive sur le tunnel'];
+    case 'vue': return [pg, 'Voit : ' + (NOM_ETAPE[x.k] || x.k)];
+    case 'rep': return [pg, `Répond « ${lib(x.k, x.v)} » à « ${TITRE_Q[x.k] || x.k} »` + (x.ms ? ` (${Math.round(x.ms / 1000)} s)` : '')];
+    case 'retour': return [pg, 'Revient en arrière depuis : ' + (NOM_ETAPE[x.k] || x.k)];
+    case 'quitte': return [pg, 'Quitte la page sur : ' + (NOM_ETAPE[x.k] || x.k)];
+    case 'fin': return [pg, `Termine le test, profil ${{ chaud: 'chaud', tiede: 'tiède', froid: 'froid' }[x.k] || x.k}` + (x.v ? ` · choix : ${lib('rdv', x.v)}` : '')];
+    case 'clic': return [pg, 'Clic : ' + (NOM_CLIC[x.k] || x.k)];
+    case 'scroll': return [pg, `Fait défiler la page jusqu'à ${x.k} %`];
+    case 'rdv_pris': return [pg, 'Réserve un créneau dans l’agenda'];
+    case 'chat': return [pg, `Question à l'assistant : « ${x.q || ''} »`];
+    default: return [pg, x.e + (x.k ? ' ' + x.k : '')];
+  }
+}
+
+async function afficherFiche(res, email, j) {
+  let rep = null, debut = null, sids = [], evts = [], brevo = null;
+  if (redisConfig()) {
+    try {
+      const [h, m] = await pipeline([['HGETALL', 'lead:' + email], ['SMEMBERS', 'lead_s:' + email]]);
+      let obj = h || {};
+      if (Array.isArray(h)) { obj = {}; for (let i = 0; i + 1 < h.length; i += 2) obj[h[i]] = h[i + 1]; }
+      if (obj.r) { try { rep = JSON.parse(obj.r); } catch {} }
+      debut = obj.debut ? +obj.debut : null;
+      sids = m || [];
+      if (sids.length) {
+        const listes = await pipeline(sids.map(sid => ['LRANGE', 's:' + sid, 0, -1]));
+        for (const l of listes) for (const x of (l || [])) { try { evts.push(JSON.parse(x)); } catch {} }
+        evts.sort((a, b) => a.t - b.t);
+      }
+    } catch (e) {}
+  }
+  const KEY = process.env.BREVO_API_KEY;
+  if (KEY) {
+    try {
+      const r = await fetch('https://api.brevo.com/v3/contacts/' + encodeURIComponent(email), { headers: { 'api-key': KEY, accept: 'application/json' } });
+      if (r.ok) brevo = await r.json();
+    } catch (e) {}
+  }
+  const a = (brevo && brevo.attributes) || {};
+  const nom = [a.PRENOM, a.NOM].filter(Boolean).join(' ') || (rep && rep.nom) || email;
+  const tel = a.SMS || a.TELEPHONE || (rep && rep.tel) || '';
+
+  const lignes = [];
+  if (rep) {
+    for (const [q, titre] of QUESTIONS) if (rep[q]) lignes.push([titre, lib(q, rep[q])]);
+    if (rep.segment) lignes.push(['Profil', { chaud: 'Chaud', tiede: 'Tiède', froid: 'Froid' }[rep.segment] || rep.segment]);
+    if (rep.stage) lignes.push(['Dernière étape', rep.stage]);
+    if (rep.news) lignes.push(['Newsletter', 'Oui']);
+  } else {
+    for (const [k, t] of [['MOTIVATION', 'Où en est son projet'], ['SITUATION', 'Sa situation'], ['DISTANCE', 'Distance'], ['ECHEANCE', 'Quand partir'], ['SOURCE', 'Comment il vous a connu'], ['SEGMENT', 'Profil'], ['RDV_CHOIX', 'Choix au rendez-vous'], ['ETAPE', 'Dernière étape']]) if (a[k]) lignes.push([t, a[k]]);
+  }
+  const reponses = lignes.length ? `<table>${lignes.map(([t, v]) => `<tr><td style="color:var(--m);width:40%">${esc(t)}</td><td>${esc(v)}</td></tr>`).join('')}</table>` : '<p class="vide">Aucune réponse enregistrée.</p>';
+  const note = rep ? '' : '<p class="note">Prospect arrivé avant le 8/12 : seules les réponses enregistrées dans Brevo sont disponibles (pas le poste ni ce qu’il cherche).</p>';
+  let precT = null;
+  const parcours = evts.length ? `<table><tr><th>Heure (Paris)</th><th>Où</th><th>Action</th></tr>${evts.map(x => { const [pg, d] = decrire(x); const ecart = precT && x.t - precT > 30 * 60 * 1000 ? '<tr><td colspan="3" style="color:var(--m)">… nouvelle visite</td></tr>' : ''; precT = x.t; return `${ecart}<tr><td class="n" style="white-space:nowrap">${heure(x.t)}</td><td>${pg}</td><td>${esc(d)}</td></tr>`; }).join('')}</table>`
+    : '<p class="vide">Pas de parcours détaillé : il est enregistré seulement pour les personnes arrivées après le 8/12.</p>';
+
+  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(nom)} · Suivi</title>
+<style>:root{--bg:#131110;--s:#1B1918;--bd:#2E2A28;--or:#F26C0D;--t:#F0EDEA;--m:#9A8F87}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
+.w{max-width:900px;margin:0 auto;padding:28px 18px 60px}h1{font-size:24px;margin:8px 0 4px}h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--or);margin:0 0 14px}a{color:var(--or)}
+.card{background:var(--s);border:1px solid var(--bd);border-radius:14px;padding:18px;margin-top:16px;overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 6px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}th{color:var(--m);font-weight:600}
+.sub{color:var(--m);margin:0}.vide,.note{color:var(--m);font-size:13px}</style></head><body><div class="w">
+<a href="/api/suivi?j=${esc(j)}">← Retour au suivi</a>
+<h1>${esc(nom)}</h1><p class="sub">${esc(email)}${tel ? ' · ' + esc(tel) : ''}${brevo && brevo.createdAt ? ' · inscrit le ' + esc(brevo.createdAt.slice(0, 10)) : debut ? ' · inscrit le ' + esc(heure(debut)) : ''}</p>
+<div class="card"><h2>Ses réponses</h2>${reponses}${note}</div>
+<div class="card"><h2>Son parcours (${evts.length} actions)</h2>${parcours}</div>
 </div></body></html>`;
   res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8');
   res.send(html);

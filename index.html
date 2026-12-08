@@ -164,7 +164,7 @@ h2 .req{color:var(--muted);font-weight:400}
     <div class="phases" id="phases"></div>
   </div>
   <main id="main"></main>
-  <footer class="legal"><a href="/cgv">CGV</a></footer>
+  <footer class="legal"><a href="/cgv">CGV</a> · <a href="/confidentialite">Confidentialité</a></footer>
 </div>
 <div class="confetti" id="confetti"></div>
 
@@ -320,7 +320,8 @@ const ENDPOINT = "/api/lead";
 function push(stage){
   if(!D.email) return;
   try{
-    const body = JSON.stringify({...D, stage, segment:segment()});
+    let sid=''; try{ sid=sessionStorage.getItem('sp_sid')||''; }catch(e){}
+    const body = JSON.stringify({...D, stage, segment:segment(), sid});
     if(navigator.sendBeacon){
       navigator.sendBeacon(ENDPOINT, new Blob([body],{type:'application/json'}));
     } else {
@@ -431,7 +432,7 @@ function render(){
         <div class="sub">${segment()==='chaud'?"Obligatoire : c'est par téléphone que se fait l'appel gratuit.":"Facultatif. Utile uniquement si vous souhaitez qu'on se parle."}</div>
         <input type="tel" id="f_tel" inputmode="tel" autocomplete="tel" placeholder="06 12 34 56 78" value="${esc(D.tel||'')}">
       </div>
-      <label class="check"><input type="checkbox" id="c_cgu" ${D.cgu?'checked':''}><span>J'accepte la politique de confidentialité. <span class="req">*</span></span></label>
+      <label class="check"><input type="checkbox" id="c_cgu" ${D.cgu?'checked':''}><span>J'accepte la <a href="/confidentialite" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">politique de confidentialité</a>. <span class="req">*</span></span></label>
       <label class="check"><input type="checkbox" id="c_news" ${D.news?'checked':''}><span>Je souhaite recevoir la newsletter sur le travail frontalier. <em>(facultatif)</em></span></label>
       <p class="err" id="err"></p>
       <button class="btn" data-submit>Suivant →</button>

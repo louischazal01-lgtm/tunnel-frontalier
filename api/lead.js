@@ -1,6 +1,8 @@
 // Vercel Serverless Function — capture des leads du funnel dans Brevo
 // Reçoit le POST envoyé par le funnel (navigator.sendBeacon / fetch) à chaque étape,
 // et fait un upsert du contact dans Brevo (liste "Funnel Frontalier").
+// Garde aussi les réponses complètes et l'identifiant de visite (pour le parcours détaillé du suivi).
+import { pipeline, redisConfig, PARCOURS } from '../lib/redis.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -67,6 +69,19 @@ export default async function handler(req, res) {
   const listIds = [];
   if (LIST) listIds.push(LIST);
   if (NEWS_LIST && d.news) listIds.push(NEWS_LIST);
+
+  // Réponses complètes + parcours relié (affichés dans /api/suivi, fiche de la personne)
+  if (redisConfig()) {
+    try {
+      const champs = ['motivation', 'poste', 'situation', 'distance', 'echeance', 'recherche', 'rdv', 'source', 'segment', 'stage', 'nom', 'tel', 'news'];
+      const rep = {}; for (const c of champs) if (d[c] !== undefined && d[c] !== '') rep[c] = String(d[c]).slice(0, 200);
+      const sid = String(d.sid || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40);
+      const k = 'lead:' + email;
+      const cmds = [['HSET', k, 'r', JSON.stringify(rep), 'maj', String(Date.now())], ['HSETNX', k, 'debut', String(Date.now())], ['EXPIRE', k, PARCOURS]];
+      if (sid) cmds.push(['SADD', 'lead_s:' + email, sid], ['EXPIRE', 'lead_s:' + email, PARCOURS]);
+      await pipeline(cmds);
+    } catch (e) { /* ne bloque jamais l'enregistrement Brevo */ }
+  }
 
   const payload = { email, attributes, updateEnabled: true };
   if (listIds.length) payload.listIds = listIds;

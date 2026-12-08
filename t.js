@@ -40,7 +40,7 @@
   window.SP = function (e, k, v, ms) { if (pret) envoi(e, k, v, ms); else attente.push([e, k, v, ms]); };
   function envoi(e, k, v, ms) {
     try {
-      var b = JSON.stringify({ s: sid, e: e, k: k || '', v: v || '', ms: ms || 0, src: src, dev: dev, post: post });
+      var b = JSON.stringify({ s: sid, e: e, k: k || '', v: v || '', ms: ms || 0, src: src, dev: dev, post: post, pg: location.pathname.indexOf('/offre') === 0 ? 'offre' : 'tunnel' });
       if (navigator.sendBeacon) navigator.sendBeacon('/api/t', new Blob([b], { type: 'application/json' }));
       else fetch('/api/t', { method: 'POST', body: b, keepalive: true, headers: { 'content-type': 'application/json' } });
     } catch (e) {}

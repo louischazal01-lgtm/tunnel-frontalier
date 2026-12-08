@@ -1,6 +1,7 @@
-// Suivi anonyme du tunnel et de la page offre : aucun e-mail, aucun cookie, aucune adresse IP stockée.
+// Suivi du tunnel et de la page offre : aucun cookie, aucune adresse IP stockée. Les compteurs sont anonymes ;
+// le parcours d'une visite n'est relié à une personne que si elle donne son e-mail dans le test.
 // Chaque visite a un identifiant tiré au hasard, gardé seulement le temps de l'onglet.
-import { pipeline, jour, GARDE, redisConfig } from '../lib/redis.js';
+import { pipeline, jour, GARDE, PARCOURS, redisConfig } from '../lib/redis.js';
 
 const EVENEMENTS = new Set(['visite', 'vue', 'rep', 'retour', 'quitte', 'fin', 'clic', 'scroll', 'rdv_pris']);
 const ROBOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|whatsapp|telegram|slack|discord|skype|headless|lighthouse|pagespeed|vercel|curl|wget|python|node-fetch|axios|go-http|java\/|okhttp|scrapy|phantom|puppeteer|playwright|selenium|monitor|uptime|check/i;
@@ -52,6 +53,11 @@ export default async function handler(req, res) {
     if (etape) { unique(`post:${post}:${etape}`); cmds.push(['SADD', 'posts', post]); }
   }
   cmds.push(['EXPIRE', H, GARDE]);
+  // Parcours de la visite (relié à une personne seulement si elle donne son e-mail, voir /api/lead)
+  const pg = d.pg === 'offre' ? 'offre' : 'tunnel';
+  cmds.push(['RPUSH', 's:' + s, JSON.stringify({ t: Date.now(), pg, e, k, v, ms })]);
+  cmds.push(['LTRIM', 's:' + s, -400, -1]);
+  cmds.push(['EXPIRE', 's:' + s, PARCOURS]);
 
   try { await pipeline(cmds); } catch (err) { /* le suivi ne doit jamais bloquer le visiteur */ }
   res.status(204).end();

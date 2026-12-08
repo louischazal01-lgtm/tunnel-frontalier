@@ -305,7 +305,7 @@ details p{color:var(--muted);margin-top:12px}
 <footer class="foot">
   <div class="wrap">
     <div><b style="color:var(--text)">Swiss <span class="acc">Propulsion</span></b> · Accompagnement individuel vers la Suisse romande</div>
-    <div>© 2026 Swiss Propulsion, R.E Recrutement · <a href="/cgv">CGV</a></div>
+    <div>© 2026 Swiss Propulsion, R.E Recrutement · <a href="/cgv">CGV</a> · <a href="/confidentialite">Confidentialité</a></div>
   </div>
   <div class="wordmark" aria-hidden="true">Swiss Propulsion</div>
 </footer>
@@ -358,7 +358,7 @@ details p{color:var(--muted);margin-top:12px}
     const tick=setInterval(()=>{li=Math.min(li+1,labs.length-1);lab.classList.remove('in');void lab.offsetWidth;lab.textContent=labs[li];lab.classList.add('in');},2200);
     const fin=()=>{clearInterval(tick);w.innerHTML='';};
     try{
-      const r=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({messages:hist.slice(-12)})});
+      const r=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({messages:hist.slice(-12),sid:(function(){try{return sessionStorage.getItem('sp_sid')||''}catch(e){return ''}})()})});
       const j=await r.json().catch(()=>({}));
       if(r.ok&&j.reponse){fin();w.textContent=j.reponse;w.classList.remove('wait');hist.push({role:'assistant',content:j.reponse});}
       else{fin();w.textContent=ERR[r.status]||"Je n’arrive pas à répondre pour le moment. Réessayez, ou faites le test.";w.classList.remove('wait');hist.pop();}

@@ -67,7 +67,10 @@ export default async function handler(req, res) {
   // Question gardée pour le tableau de suivi (200 dernières, 90 jours)
   try {
     const q = messages[messages.length - 1].content.slice(0, 300);
-    await pipeline([['LPUSH', 'chatq', jour() + ' | ' + q], ['LTRIM', 'chatq', 0, 199], ['EXPIRE', 'chatq', 60 * 60 * 24 * 90]]);
+    const cmds = [['LPUSH', 'chatq', jour() + ' | ' + q], ['LTRIM', 'chatq', 0, 199], ['EXPIRE', 'chatq', 60 * 60 * 24 * 90]];
+    const sid = String((d && d.sid) || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40);
+    if (sid) cmds.push(['RPUSH', 's:' + sid, JSON.stringify({ t: Date.now(), pg: 'offre', e: 'chat', q })], ['EXPIRE', 's:' + sid, 60 * 60 * 24 * 400]);
+    await pipeline(cmds);
   } catch (e) {}
 
   if (VPS && VPS_SECRET) {
