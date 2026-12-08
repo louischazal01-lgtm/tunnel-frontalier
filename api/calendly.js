@@ -13,24 +13,29 @@ async function corpsBrut(req) {
 }
 
 // En-tête Calendly-Webhook-Signature : "t=<horodatage>,v1=<hmac sha256 de t.corps>"
-function signatureValide(entete, brut, cle) {
-  if (!entete || !cle) return false;
+// Renvoie '' si la signature est bonne, sinon la raison du refus (sans aucun secret)
+function verifSignature(entete, brut, cle) {
+  if (!cle) return 'cle_absente';
+  if (!entete) return 'entete_absent';
+  if (!brut) return 'corps_vide';
   const parts = Object.fromEntries(String(entete).split(',').map(p => p.split('=').map(s => s.trim())));
   const t = parts.t, v1 = parts.v1;
-  if (!t || !v1) return false;
-  // Refuse les appels de plus de 5 minutes (rejeu)
-  if (Math.abs(Date.now() / 1000 - Number(t)) > 300) return false;
+  if (!t || !v1) return 'entete_invalide';
+  // Refuse les appels de plus de 10 minutes (rejeu)
+  if (Math.abs(Date.now() / 1000 - Number(t)) > 600) return 'trop_ancien';
   const attendu = crypto.createHmac('sha256', cle).update(`${t}.${brut}`).digest('hex');
   const a = Buffer.from(attendu), b = Buffer.from(String(v1));
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  return a.length === b.length && crypto.timingSafeEqual(a, b) ? '' : 'signature_differente';
 }
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') { res.status(405).json({ error: 'method_not_allowed' }); return; }
 
   const brut = await corpsBrut(req);
-  if (!signatureValide(req.headers['calendly-webhook-signature'], brut, process.env.CALENDLY_SIGNING_KEY)) {
-    res.status(401).json({ error: 'signature' }); return;
+  const refus = verifSignature(req.headers['calendly-webhook-signature'], brut, (process.env.CALENDLY_SIGNING_KEY || '').trim());
+  if (refus) {
+    console.log('calendly refus:', refus);
+    res.status(401).json({ error: refus }); return;
   }
 
   let d = {};
