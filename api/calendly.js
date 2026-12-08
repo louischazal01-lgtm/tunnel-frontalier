@@ -1,0 +1,56 @@
+// Webhook Calendly : marque le contact comme « a réservé » dans Brevo.
+// Sert à sortir le contact de la séquence de relance dès qu'il réserve un appel.
+// Variables Vercel : CALENDLY_SIGNING_KEY (clé de signature du webhook), BREVO_API_KEY.
+// Attribut Brevo à créer (type Date) : RDV_RESERVE.
+import crypto from 'node:crypto';
+
+export const config = { api: { bodyParser: false } };
+
+async function corpsBrut(req) {
+  const chunks = [];
+  for await (const c of req) chunks.push(typeof c === 'string' ? Buffer.from(c) : c);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+// En-tête Calendly-Webhook-Signature : "t=<horodatage>,v1=<hmac sha256 de t.corps>"
+function signatureValide(entete, brut, cle) {
+  if (!entete || !cle) return false;
+  const parts = Object.fromEntries(String(entete).split(',').map(p => p.split('=').map(s => s.trim())));
+  const t = parts.t, v1 = parts.v1;
+  if (!t || !v1) return false;
+  // Refuse les appels de plus de 5 minutes (rejeu)
+  if (Math.abs(Date.now() / 1000 - Number(t)) > 300) return false;
+  const attendu = crypto.createHmac('sha256', cle).update(`${t}.${brut}`).digest('hex');
+  const a = Buffer.from(attendu), b = Buffer.from(String(v1));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') { res.status(405).json({ error: 'method_not_allowed' }); return; }
+
+  const brut = await corpsBrut(req);
+  if (!signatureValide(req.headers['calendly-webhook-signature'], brut, process.env.CALENDLY_SIGNING_KEY)) {
+    res.status(401).json({ error: 'signature' }); return;
+  }
+
+  let d = {};
+  try { d = JSON.parse(brut); } catch { res.status(400).json({ error: 'json' }); return; }
+  if (d.event !== 'invitee.created') { res.status(200).json({ ok: true, ignored: d.event || '' }); return; }
+
+  const email = String(d.payload?.email || '').trim().toLowerCase();
+  const KEY = process.env.BREVO_API_KEY;
+  if (!email || !KEY) { res.status(200).json({ ok: true, skipped: true }); return; }
+
+  const today = new Date().toISOString().slice(0, 10);
+  try {
+    // Met à jour le contact s'il existe, le crée sinon (réservation sans passer par le questionnaire)
+    const r = await fetch('https://api.brevo.com/v3/contacts', {
+      method: 'POST',
+      headers: { 'api-key': KEY, 'Content-Type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ email, attributes: { RDV_RESERVE: today }, updateEnabled: true })
+    });
+    res.status(200).json({ ok: r.ok || r.status === 204 });
+  } catch {
+    res.status(200).json({ ok: false });
+  }
+}
