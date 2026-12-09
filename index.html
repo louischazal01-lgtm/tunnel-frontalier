@@ -174,7 +174,7 @@ const BRAND    = { glyph:"", name:"Swiss", sub:"Propulsion" };
 const CALENDLY = "https://calendly.com/esprraphael/strategie-de-reussite-en-tant-que-frontalier-suisse";
 // Agenda du closer pour les prospects chauds (appel gratuit). Vide tant qu'il n'est pas fourni :
 // le prospect chaud laisse alors son numéro et il est rappelé.
-const CLOSER_CAL = "";
+const CLOSER_CAL = "https://calendly.com/esprraphael/informations-swiss-propulsion";
 
 const D = {};
 // Codes neutres dans les adresses visibles par le client (1 = chaud, 2 = tiède, 3 = froid)
@@ -347,6 +347,8 @@ function advance(S){
   if(S && S.id==='rdv' && D.rdv==='voir_offre'){ fini=true; SP('fin',segment(),'voir_offre'); location.href='/offre?v='+CODE.tiede; return; }
   if(S && S.id==='rdv' && D.rdv==='rdv_now' && !(segment()==='chaud' && !CLOSER_CAL)){
     i = STEPS.findIndex(s=>s.id==='fin');
+  } else if(S && S.id==='rdv' && D.rdv==='rdv_decouverte' && CLOSER_CAL){
+    i = STEPS.findIndex(s=>s.id==='fin');
   } else if(S && S.id==='rdv' && D.rdv==='rdv_decouverte'){
     // Appel découverte gratuit : numéro obligatoire s'il n'a pas été donné plus tôt
     i = STEPS.findIndex(s=>s.id===(String(D.tel||'').replace(/\D/g,'').length>=8 ? 'fin' : 'tel_rdv'));
@@ -475,7 +477,7 @@ function render(){
         ${giftHTML()}
         <a class="btn ghost" href="/offre?v=1" rel="noopener">Découvrir l'accompagnement en attendant</a>
       </div>`;
-    } else if(D.rdv==='rdv_decouverte'){
+    } else if(D.rdv==='rdv_decouverte' && !CLOSER_CAL){
       html=`<div class="step">
         <div class="mark" style="padding:30px 0 34px"><div class="name">${BRAND.name}</div><div class="sub">${BRAND.sub}</div></div>
         <h1 style="text-align:center">C'est noté${first?', '+esc(first):''}.</h1>
@@ -492,10 +494,10 @@ function render(){
         ${giftHTML()}
         <a class="btn ghost" href="https://reste-vivre.vercel.app" rel="noopener">Calculer ce que vous gagneriez en Suisse</a>
       </div>`;
-    } else if(D.rdv==='rdv_now'){
+    } else if(D.rdv==='rdv_now' || D.rdv==='rdv_decouverte'){
       html=`<div class="step">
         <h2 style="margin-bottom:8px">Parfait${first?', '+esc(first):''}. Choisissez votre créneau.</h2>
-        <p class="help" style="margin-bottom:18px">45 minutes en visio, en tête-à-tête. Je reviens vers vous par email en parallèle.</p>
+        <p class="help" style="margin-bottom:18px">${appelGratuit() ? "Appel gratuit d'une heure en visio, pour vous présenter l'accompagnement et répondre à vos questions. Vous recevez la confirmation par e-mail." : "45 minutes en visio, en tête-à-tête. Je reviens vers vous par email en parallèle."}</p>
         <div class="cal-wrap"><div id="cal-embed"><div class="cal-loading">Chargement des créneaux…</div></div></div>
         <button class="btn ghost" data-later>Plus tard, je préfère d'abord découvrir</button>
         <p class="help" style="text-align:center;margin-top:14px">Votre cadeau : <a href="/guide-7-erreurs.pdf" target="_blank" rel="noopener" data-gift style="color:var(--gold-hi)">le guide des 7 erreurs (PDF)</a></p>
@@ -514,11 +516,13 @@ function render(){
   main.innerHTML=html;
   window.scrollTo(0,0);
   if(S.kind==='done'){
-    if(D.rdv==='rdv_now') mountCalendly(); else pop();
+    if(D.rdv==='rdv_now' || (D.rdv==='rdv_decouverte' && CLOSER_CAL)) mountCalendly(); else pop();
   }
   bind(S);
 }
 
+// Appel gratuit (profil chaud ou appel découverte) : agenda du closer ; consultation 50 € : agenda principal
+function appelGratuit(){ return !!CLOSER_CAL && ((segment()==='chaud' && D.rdv==='rdv_now') || D.rdv==='rdv_decouverte'); }
 function calendlyURL(){
   const p = new URLSearchParams({
     hide_gdpr_banner: '1',
@@ -533,7 +537,7 @@ function calendlyURL(){
   p.set('embed_domain', location.hostname); p.set('embed_type', 'Inline');
   if(window.LEAD) p.set('utm_medium', 'profil-' + CODE[window.LEAD.segment]);
   if(D.situation) p.set('utm_campaign', D.situation);
-  const base = (segment()==='chaud' && CLOSER_CAL) ? CLOSER_CAL : CALENDLY;
+  const base = appelGratuit() ? CLOSER_CAL : CALENDLY;
   return base + (base.includes('?') ? '&' : '?') + p.toString();
 }
 
