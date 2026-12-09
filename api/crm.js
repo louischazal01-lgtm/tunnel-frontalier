@@ -24,15 +24,26 @@ function safeEqual(a, b) {
   const hb = crypto.createHash('sha256').update(String(b)).digest();
   return crypto.timingSafeEqual(ha, hb) && String(a).length === String(b).length;
 }
-function autorise(req) {
-  const USER = process.env.CRM_USER || process.env.STATS_USER || '';
-  const PASS = process.env.CRM_PASS || process.env.STATS_PASS || '';
+// Deux comptes : l'administrateur (identifiants du suivi, dans Vercel) et le closer,
+// qui choisit lui-même son identifiant et son mot de passe via un lien d'invitation.
+const hacher = (mdp, sel) => crypto.scryptSync(String(mdp), sel, 64).toString('hex');
+async function autorise(req) {
   const h = req.headers.authorization || '';
-  if (!USER || !PASS || !h.startsWith('Basic ')) return false;
+  if (!h.startsWith('Basic ')) return null;
   const dec = Buffer.from(h.slice(6), 'base64').toString('utf8'), x = dec.indexOf(':');
-  if (x < 0) return false;
-  const a = safeEqual(dec.slice(0, x), USER), b = safeEqual(dec.slice(x + 1), PASS);
-  return a && b;
+  if (x < 0) return null;
+  const u = dec.slice(0, x), p = dec.slice(x + 1);
+  const USER = process.env.STATS_USER || '', PASS = process.env.STATS_PASS || '';
+  if (USER && PASS) {
+    const a = safeEqual(u, USER), b = safeEqual(p, PASS);
+    if (a && b) return { role: 'admin', nom: 'Admin' };
+  }
+  if (!redisConfig()) return null;
+  try {
+    const c = objet((await pipeline([['HGETALL', 'crm:closer']]))[0]);
+    if (c.user && c.sel && c.hash && safeEqual(u, c.user) && safeEqual(hacher(p, c.sel), c.hash)) return { role: 'closer', nom: c.user };
+  } catch {}
+  return null;
 }
 const objet = h => {
   if (!h) return {};
@@ -101,18 +112,36 @@ export default async function handler(req, res) {
   // Adresse secrète : /crm/<CRM_CLE>. Sans la bonne clé, la page n'existe pas (404), sans même demander de mot de passe.
   const url = new URL(req.url, 'http://x');
   const CLE = process.env.CRM_CLE || '';
-  const cle = url.searchParams.get('cle') || '';
+  const q = req.query || {};
+  const cle = String(q.cle || url.searchParams.get('cle') || (url.pathname.match(/^\/crm\/([^/]+)/) || [])[1] || '');
   if (!CLE || CLE.length < 16 || !safeEqual(cle, CLE)) { res.status(404).send('Not found'); return; }
-  if (!autorise(req)) {
+  const orig = String(req.headers.origin || '');
+  if (req.method === 'POST' && orig && orig !== 'https://' + req.headers.host) { res.status(403).json({ error: 'origine' }); return; }
+
+  // Invitation du closer : lien à usage unique, valable 48 h, sans mot de passe
+  const invite = q.invite || url.searchParams.get('invite');
+  if (invite) { await invitation(req, res, cle, String(invite).slice(0, 100)); return; }
+
+  const qui = await autorise(req);
+  if (!qui) {
     res.setHeader('WWW-Authenticate', 'Basic realm="CRM Swiss Propulsion", charset="UTF-8"');
     res.status(401).send('Accès restreint.'); return;
   }
 
   if (req.method === 'POST') {
-    const orig = String(req.headers.origin || '');
-    if (orig && orig !== 'https://' + req.headers.host) { res.status(403).json({ error: 'origine' }); return; }
     if (!redisConfig()) { res.status(500).json({ error: 'redis' }); return; }
     const b = await lireCorps(req);
+    if (b.action) {
+      if (qui.role !== 'admin') { res.status(403).json({ error: 'admin' }); return; }
+      if (b.action === 'invite') {
+        const jeton = crypto.randomBytes(24).toString('hex');
+        await pipeline([['SET', 'crm:invite', jeton, 'EX', 172800]]);
+        res.status(200).json({ lien: 'https://' + req.headers.host + '/crm/' + encodeURIComponent(cle) + '?invite=' + jeton });
+        return;
+      }
+      if (b.action === 'revoquer') { await pipeline([['DEL', 'crm:closer', 'crm:invite']]); res.status(200).json({ ok: true }); return; }
+      res.status(400).json({ error: 'action' }); return;
+    }
     const email = String(b.email || '').trim().toLowerCase().slice(0, 200);
     if (!mailOk(email)) { res.status(400).json({ error: 'email' }); return; }
     const k = 'crm:' + email;
@@ -124,14 +153,14 @@ export default async function handler(req, res) {
       cmds.push(['SADD', 'crm:manuels', email]);
       if (!cur.cree) set.push('cree', String(Date.now()));
       set.push('source', String(b.source || 'Ajout manuel').slice(0, 80));
-      hist.unshift({ t: Date.now(), a: 'Ajouté à la main' });
+      hist.unshift({ t: Date.now(), a: 'Ajouté à la main', par: qui.nom });
     }
     if (b.col !== undefined) {
       if (!COLS.has(b.col)) { res.status(400).json({ error: 'colonne' }); return; }
       if (cur.col !== b.col) {
         set.push('col', b.col);
         const nom = Object.fromEntries(COLONNES)[b.col];
-        hist.unshift({ t: Date.now(), a: 'Déplacé vers « ' + nom + ' »' });
+        hist.unshift({ t: Date.now(), a: 'Déplacé vers « ' + nom + ' »', par: qui.nom });
         // Premier contact noté automatiquement
         if (b.col === 'contacte' && !cur.d_msg && b.d_msg === undefined) set.push('d_msg', new Date().toISOString().slice(0, 10));
       }
@@ -141,7 +170,7 @@ export default async function handler(req, res) {
       const v = String(b[c]).slice(0, c === 'notes' ? 5000 : 120);
       if (c.startsWith('d_') && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) continue;
       set.push(c, v);
-      if (c !== 'notes' && v !== (cur[c] || '')) hist.unshift({ t: Date.now(), a: ({ d_msg: 'Premier message', d_r1: 'Relance 1', d_r2: 'Relance 2', d_next: 'Prochaine relance', tel: 'Téléphone', nom: 'Nom', montant: 'Montant' })[c] + ' : ' + (v || 'effacé') });
+      if (c !== 'notes' && v !== (cur[c] || '')) hist.unshift({ t: Date.now(), a: ({ d_msg: 'Premier message', d_r1: 'Relance 1', d_r2: 'Relance 2', d_next: 'Prochaine relance', tel: 'Téléphone', nom: 'Nom', montant: 'Montant' })[c] + ' : ' + (v || 'effacé'), par: qui.nom });
     }
     set.push('hist', JSON.stringify(hist.slice(0, 60)));
     cmds.push(['HSET', k, ...set]);
@@ -153,7 +182,9 @@ export default async function handler(req, res) {
   if (url.searchParams.get('data')) {
     try {
       const d = await donnees();
-      res.status(200).json({ colonnes: COLONNES, prospects: d });
+      let closer = null;
+      if (qui.role === 'admin' && redisConfig()) { const c = objet((await pipeline([['HGETALL', 'crm:closer']]))[0]); closer = c.user || null; }
+      res.status(200).json({ colonnes: COLONNES, prospects: d, role: qui.role, nom: qui.nom, closer });
     } catch (e) { res.status(500).json({ error: 'lecture' }); }
     return;
   }
@@ -162,6 +193,38 @@ export default async function handler(req, res) {
   res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`);
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.status(200).send(page(nonce, cle));
+}
+
+async function invitation(req, res, cle, jeton) {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  const cadre = corps => `<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Accès CRM</title><body style="font-family:system-ui;background:#0E0E10;color:#EDEDED;display:flex;justify-content:center;padding:40px 16px"><div style="max-width:420px;width:100%">${corps}</div></body></html>`;
+  const champ = 'display:block;width:100%;margin:6px 0 14px;padding:10px;border-radius:8px;border:1px solid #2A2A2E;background:#18181B;color:#EDEDED;font:inherit';
+  const ref = redisConfig() ? (await pipeline([['GET', 'crm:invite']]))[0] : null;
+  if (!ref || !safeEqual(jeton, ref)) { res.status(404).send(cadre('<h2>Lien expiré</h2><p>Ce lien d\'invitation n\'est plus valable. Demandez-en un nouveau.</p>')); return; }
+  if (req.method === 'POST') {
+    let b = req.body;
+    if (typeof b === 'string') b = Object.fromEntries(new URLSearchParams(b));
+    b = b || {};
+    const user = String(b.user || '').trim().slice(0, 60), mdp = String(b.mdp || ''), mdp2 = String(b.mdp2 || '');
+    let err = '';
+    if (!/^[A-Za-z0-9._@-]{3,60}$/.test(user)) err = 'Identifiant : 3 caractères minimum, lettres, chiffres, point, tiret.';
+    else if (user === (process.env.STATS_USER || '')) err = 'Choisissez un autre identifiant.';
+    else if (mdp.length < 10) err = 'Mot de passe : 10 caractères minimum.';
+    else if (mdp !== mdp2) err = 'Les deux mots de passe ne sont pas identiques.';
+    if (!err) {
+      const sel = crypto.randomBytes(16).toString('hex');
+      await pipeline([['HSET', 'crm:closer', 'user', user, 'sel', sel, 'hash', hacher(mdp, sel), 'cree', String(Date.now())], ['DEL', 'crm:invite']]);
+      res.status(200).send(cadre(`<h2>C'est prêt</h2><p>Votre accès est créé. Ouvrez le CRM et connectez-vous avec l'identifiant <b>${user}</b> et votre mot de passe.</p><p><a style="color:#FB923C" href="/crm/${encodeURIComponent(cle)}">Ouvrir le CRM</a></p><p style="color:#888;font-size:13px">Gardez ce lien en favori : c'est la seule adresse du CRM.</p>`));
+      return;
+    }
+    res.status(400).send(cadre(formulaire(err)));
+    return;
+  }
+  res.status(200).send(cadre(formulaire('')));
+  function formulaire(err) {
+    return `<h2>Créer votre accès au CRM</h2><p style="color:#9A9AA2">Choisissez votre identifiant et votre mot de passe. Ce lien ne fonctionne qu'une fois.</p>${err ? `<p style="color:#FCA5A5">${err}</p>` : ''}<form method="post"><label>Identifiant<input name="user" required minlength="3" maxlength="60" style="${champ}"></label><label>Mot de passe (10 caractères minimum)<input type="password" name="mdp" required minlength="10" style="${champ}"></label><label>Confirmer le mot de passe<input type="password" name="mdp2" required minlength="10" style="${champ}"></label><button style="width:100%;padding:11px;border:0;border-radius:8px;background:#F26C0D;color:#fff;font-weight:600;font:inherit;cursor:pointer">Créer mon accès</button></form>`;
+  }
 }
 
 function page(nonce, cle) {
@@ -194,19 +257,19 @@ a{color:#FB923C}.vide{color:#666;font-size:12px;text-align:center;padding:10px}
 <header><h1>CRM <b>Swiss Propulsion</b></h1>
 <input id="q" placeholder="Rechercher un nom, un e-mail..." style="min-width:220px">
 <span id="rel"></span><span style="flex:1"></span>
-<button id="aj">+ Ajouter un prospect</button><button id="rf">Actualiser</button></header>
+<button id="acc" style="display:none">Accès closer</button><button id="aj">+ Ajouter un prospect</button><button id="rf">Actualiser</button></header>
 <div class="board" id="b"><p class="vide">Chargement...</p></div>
 <div class="fond" id="f"><div class="fiche" id="fi"></div></div>
 <script nonce="${nonce}">
 const LIB={MOTIVATION:'Où en est son projet',POSTE:'Poste',SITUATION:'Situation',DISTANCE:'Distance de la frontière',ECHEANCE:'Quand partir',SEGMENT:'Segment',SOURCE:'Source',RDV_CHOIX:'Choix au rendez-vous',ETAPE:'Dernière étape du test',TELEPHONE:'Téléphone',CLIC_RDV:'Clic sur réserver',RDV_RESERVE:'Rendez-vous Calendly réservé',NEWSLETTER_OPTIN:'Newsletter'};
-let COLS=[],P=[],cur=null;
+let COLS=[],P=[],cur=null,ROLE='',CLOSER=null;
 const $=s=>document.querySelector(s);
 const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a)){if(x==='class')e.className=v;else if(x.startsWith('on'))e.addEventListener(x.slice(2),v);else e.setAttribute(x,v)}for(const c of k.flat())if(c!=null)e.append(c.nodeType?c:document.createTextNode(String(c)));return e};
 const aujourd=()=>new Date().toISOString().slice(0,10);
 const fd=s=>s?new Date(s).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}):'';
 const nomDe=p=>p.nom||[p.attr.PRENOM,p.attr.NOM].filter(Boolean).join(' ')||p.email;
 const aRelancer=p=>p.d_next&&p.d_next<=aujourd()&&!['close','perdu','non_qualifie'].includes(p.col);
-async function charger(){const r=await fetch('/api/crm${Q}&data=1',{cache:'no-store'});if(!r.ok){$('#b').textContent='Erreur de chargement.';return}const j=await r.json();COLS=j.colonnes;P=j.prospects;dessiner()}
+async function charger(){const r=await fetch('/api/crm${Q}&data=1',{cache:'no-store'});if(!r.ok){$('#b').textContent='Erreur de chargement.';return}const j=await r.json();COLS=j.colonnes;P=j.prospects;ROLE=j.role;CLOSER=j.closer;$('#acc').style.display=ROLE==='admin'?'':'none';dessiner()}
 async function maj(email,d){const r=await fetch('/api/crm${Q}',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,...d})});if(!r.ok)alert('Enregistrement impossible.');return r.ok}
 function dessiner(){const q=$('#q').value.trim().toLowerCase();const b=$('#b');b.textContent='';
  const nr=P.filter(aRelancer).length;$('#rel').textContent='';if(nr)$('#rel').append(el('span',{class:'alerte',onclick:()=>{$('#q').value='';filtreRel=!filtreRel;dessiner()}},(filtreRel?'Tout afficher · ':'')+nr+' à relancer aujourd\\'hui'));
@@ -232,7 +295,7 @@ function ouvrir(p){cur=p;const a=p.attr,fi=$('#fi');fi.textContent='';
   el('div',{class:'g'},el('label',{class:'w'},'Colonne',sel),champ('Premier message','d_msg','date',p.d_msg),champ('Relance 1','d_r1','date',p.d_r1),champ('Relance 2','d_r2','date',p.d_r2),champ('Prochaine relance (alerte)','d_next','date',p.d_next),
    p.brevo?null:champ('Nom','nom','text',p.nom),p.brevo?null:champ('Téléphone','tel','text',p.tel),champ('Montant closé (€)','montant','text',p.montant),champ('Notes','notes','textarea',p.notes,true)),
   Object.keys(a).length?el('div',{},el('div',{class:'m',style:'margin-top:14px'},'Réponses au questionnaire'),tb):'',
-  (p.hist||[]).length?el('div',{class:'h'},...p.hist.map(h=>el('div',{},new Date(h.t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+h.a))):'',
+  (p.hist||[]).length?el('div',{class:'h'},...p.hist.map(h=>el('div',{},new Date(h.t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+h.a+(h.par?' ('+h.par+')':'')))):'',
   el('div',{class:'act'},el('button',{onclick:fermer},'Fermer'),el('button',{class:'p',onclick:enregistrer},'Enregistrer')));
  $('#f').style.display='flex'}
 function fermer(){$('#f').style.display='none';cur=null}
@@ -242,6 +305,12 @@ $('#f').addEventListener('click',e=>{if(e.target.id==='f')fermer()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')fermer()});
 $('#q').addEventListener('input',dessiner);$('#rf').addEventListener('click',charger);
 $('#aj').addEventListener('click',async()=>{const email=(prompt('E-mail du prospect :')||'').trim().toLowerCase();if(!email)return;const nom=prompt('Nom du prospect :')||'';const source=prompt('Source (LinkedIn, message, recommandation...) :','LinkedIn')||'Ajout manuel';if(await maj(email,{ajout:1,nom,source,col:'a_traiter'}))charger()});
+$('#acc').addEventListener('click',()=>{const fi=$('#fi');fi.textContent='';cur=null;const zone=el('div',{class:'m',style:'margin-top:12px'});
+ fi.append(el('h3',{},'Accès closer'),el('div',{class:'m'},CLOSER?'Accès actif pour l’identifiant : '+CLOSER:'Aucun closer n’a encore d’accès.'),
+  el('p',{class:'m'},'Créez un lien d’invitation et envoyez-le à votre closer : il choisira lui-même son identifiant et son mot de passe. Le lien est valable 48 h et ne sert qu’une fois. Votre propre accès ne change pas.'),zone,
+  el('div',{class:'act'},el('button',{onclick:fermer},'Fermer'),CLOSER?el('button',{onclick:async()=>{if(!confirm('Supprimer l’accès du closer ?'))return;const r=await fetch('/api/crm${Q}',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'revoquer'})});if(r.ok){fermer();charger()}}},'Retirer son accès'):'',
+   el('button',{class:'p',onclick:async()=>{const r=await fetch('/api/crm${Q}',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'invite'})});if(!r.ok){alert('Impossible de créer le lien.');return}const j=await r.json();zone.textContent='';const i=el('input',{readonly:'',style:'width:100%'});i.value=j.lien;zone.append(el('div',{},'Lien à envoyer (valable 48 h) :'),i);i.select()}},CLOSER?'Nouveau lien (remplace son accès à la création)':'Créer un lien d’invitation')));
+ $('#f').style.display='flex'});
 charger();setInterval(()=>{if(!cur)charger()},120000);
 </script></body></html>`;
 }
