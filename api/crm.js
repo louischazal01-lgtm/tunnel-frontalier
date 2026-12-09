@@ -1,0 +1,242 @@
+// CRM des prospects : tableau à colonnes (lead à traiter, contacté, appels, relance, closé...).
+// Contacts : liste Brevo du tunnel (BREVO_LIST_ID) + prospects ajoutés à la main.
+// État CRM (colonne, notes, dates de relance, historique) : Redis, clé crm:<email>.
+// Accès : CRM_USER / CRM_PASS, sinon les identifiants du suivi (STATS_USER / STATS_PASS).
+import crypto from 'node:crypto';
+import { pipeline, redisConfig } from '../lib/redis.js';
+
+export const COLONNES = [
+  ['a_traiter', 'Leads à traiter'],
+  ['contacte', 'Contactés'],
+  ['preq', 'Appel pré-qualif booké'],
+  ['closing', 'Appel closing booké'],
+  ['relance', 'Relance'],
+  ['non_qualifie', 'Non qualifiés'],
+  ['injoignable', 'Injoignables'],
+  ['close', 'Closés'],
+  ['perdu', 'Perdus']
+];
+const COLS = new Set(COLONNES.map(c => c[0]));
+const CHAMPS_TEXTE = ['notes', 'd_msg', 'd_r1', 'd_r2', 'd_next', 'tel', 'nom', 'montant'];
+
+function safeEqual(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a)).digest();
+  const hb = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(ha, hb) && String(a).length === String(b).length;
+}
+function autorise(req) {
+  const USER = process.env.CRM_USER || process.env.STATS_USER || '';
+  const PASS = process.env.CRM_PASS || process.env.STATS_PASS || '';
+  const h = req.headers.authorization || '';
+  if (!USER || !PASS || !h.startsWith('Basic ')) return false;
+  const dec = Buffer.from(h.slice(6), 'base64').toString('utf8'), x = dec.indexOf(':');
+  if (x < 0) return false;
+  const a = safeEqual(dec.slice(0, x), USER), b = safeEqual(dec.slice(x + 1), PASS);
+  return a && b;
+}
+const objet = h => {
+  if (!h) return {};
+  if (!Array.isArray(h)) return h;
+  const o = {}; for (let i = 0; i + 1 < h.length; i += 2) o[h[i]] = h[i + 1]; return o;
+};
+const mailOk = m => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(m);
+
+async function contactsBrevo() {
+  const KEY = process.env.BREVO_API_KEY, LIST = parseInt(process.env.BREVO_LIST_ID || '0', 10);
+  if (!KEY || !LIST) return [];
+  const out = [];
+  for (let offset = 0; offset < 5000; offset += 500) {
+    const r = await fetch(`https://api.brevo.com/v3/contacts/lists/${LIST}/contacts?limit=500&offset=${offset}&sort=desc`, { headers: { 'api-key': KEY, accept: 'application/json' } });
+    if (!r.ok) break;
+    const j = await r.json();
+    const lot = j.contacts || [];
+    out.push(...lot);
+    if (lot.length < 500) break;
+  }
+  return out;
+}
+
+async function donnees() {
+  const [brevo, manuels] = await Promise.all([
+    contactsBrevo().catch(() => []),
+    redisConfig() ? pipeline([['SMEMBERS', 'crm:manuels']]).then(r => r[0] || []).catch(() => []) : []
+  ]);
+  const parMail = new Map();
+  for (const c of brevo) {
+    const e = String(c.email || '').toLowerCase();
+    if (!e) continue;
+    parMail.set(e, { email: e, cree: c.createdAt, attr: c.attributes || {}, brevo: true });
+  }
+  for (const e of manuels) if (!parMail.has(e)) parMail.set(e, { email: e, cree: null, attr: {}, brevo: false });
+
+  const mails = [...parMail.keys()];
+  if (redisConfig() && mails.length) {
+    const r = await pipeline(mails.map(e => ['HGETALL', 'crm:' + e])).catch(() => []);
+    mails.forEach((e, i) => {
+      const s = objet(r[i]);
+      const p = parMail.get(e);
+      p.col = COLS.has(s.col) ? s.col : (p.attr.RDV_RESERVE ? 'preq' : 'a_traiter');
+      for (const k of CHAMPS_TEXTE) if (s[k]) p[k] = s[k];
+      if (s.cree && !p.cree) p.cree = new Date(+s.cree).toISOString();
+      if (s.source) p.source = s.source;
+      p.maj = s.maj ? +s.maj : null;
+      try { p.hist = s.hist ? JSON.parse(s.hist) : []; } catch { p.hist = []; }
+    });
+  } else {
+    for (const p of parMail.values()) { p.col = p.attr.RDV_RESERVE ? 'preq' : 'a_traiter'; p.hist = []; }
+  }
+  return [...parMail.values()].sort((a, b) => String(b.cree || '').localeCompare(String(a.cree || '')));
+}
+
+async function lireCorps(req) {
+  let b = req.body;
+  if (typeof b === 'string') { try { b = JSON.parse(b); } catch { b = {}; } }
+  return b && typeof b === 'object' ? b : {};
+}
+
+export default async function handler(req, res) {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.setHeader('X-Frame-Options', 'DENY');
+  if (!autorise(req)) {
+    res.setHeader('WWW-Authenticate', 'Basic realm="CRM Swiss Propulsion", charset="UTF-8"');
+    res.status(401).send('Accès restreint.'); return;
+  }
+  const url = new URL(req.url, 'http://x');
+
+  if (req.method === 'POST') {
+    const orig = String(req.headers.origin || '');
+    if (orig && orig !== 'https://' + req.headers.host) { res.status(403).json({ error: 'origine' }); return; }
+    if (!redisConfig()) { res.status(500).json({ error: 'redis' }); return; }
+    const b = await lireCorps(req);
+    const email = String(b.email || '').trim().toLowerCase().slice(0, 200);
+    if (!mailOk(email)) { res.status(400).json({ error: 'email' }); return; }
+    const k = 'crm:' + email;
+    const cur = objet((await pipeline([['HGETALL', k]]))[0]);
+    let hist = []; try { hist = cur.hist ? JSON.parse(cur.hist) : []; } catch {}
+    const set = ['maj', String(Date.now())];
+    const cmds = [];
+    if (b.ajout) {
+      cmds.push(['SADD', 'crm:manuels', email]);
+      if (!cur.cree) set.push('cree', String(Date.now()));
+      set.push('source', String(b.source || 'Ajout manuel').slice(0, 80));
+      hist.unshift({ t: Date.now(), a: 'Ajouté à la main' });
+    }
+    if (b.col !== undefined) {
+      if (!COLS.has(b.col)) { res.status(400).json({ error: 'colonne' }); return; }
+      if (cur.col !== b.col) {
+        set.push('col', b.col);
+        const nom = Object.fromEntries(COLONNES)[b.col];
+        hist.unshift({ t: Date.now(), a: 'Déplacé vers « ' + nom + ' »' });
+        // Premier contact noté automatiquement
+        if (b.col === 'contacte' && !cur.d_msg && b.d_msg === undefined) set.push('d_msg', new Date().toISOString().slice(0, 10));
+      }
+    }
+    for (const c of CHAMPS_TEXTE) {
+      if (b[c] === undefined) continue;
+      const v = String(b[c]).slice(0, c === 'notes' ? 5000 : 120);
+      if (c.startsWith('d_') && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) continue;
+      set.push(c, v);
+      if (c !== 'notes' && v !== (cur[c] || '')) hist.unshift({ t: Date.now(), a: ({ d_msg: 'Premier message', d_r1: 'Relance 1', d_r2: 'Relance 2', d_next: 'Prochaine relance', tel: 'Téléphone', nom: 'Nom', montant: 'Montant' })[c] + ' : ' + (v || 'effacé') });
+    }
+    set.push('hist', JSON.stringify(hist.slice(0, 60)));
+    cmds.push(['HSET', k, ...set]);
+    await pipeline(cmds);
+    res.status(200).json({ ok: true });
+    return;
+  }
+
+  if (url.searchParams.get('data')) {
+    try {
+      const d = await donnees();
+      res.status(200).json({ colonnes: COLONNES, prospects: d });
+    } catch (e) { res.status(500).json({ error: 'lecture' }); }
+    return;
+  }
+
+  const nonce = crypto.randomBytes(16).toString('base64');
+  res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`);
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.status(200).send(page(nonce));
+}
+
+function page(nonce) {
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CRM · Swiss Propulsion</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0E0E10;color:#EDEDED;font-size:14px}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 18px;border-bottom:1px solid #222;position:sticky;top:0;background:#0E0E10;z-index:5}
+h1{font-size:17px;margin:0 8px 0 0}h1 b{color:#F26C0D}
+input,select,textarea,button{font:inherit;color:inherit;background:#18181B;border:1px solid #2A2A2E;border-radius:8px;padding:7px 10px}
+button{cursor:pointer}button.p{background:#F26C0D;border-color:#F26C0D;color:#fff;font-weight:600}
+.alerte{background:#3B1D0A;color:#FDBA74;border:1px solid #7C2D12;border-radius:8px;padding:6px 10px;cursor:pointer}
+.board{display:flex;gap:12px;padding:14px 18px;overflow-x:auto;align-items:flex-start;min-height:calc(100vh - 64px)}
+.col{flex:0 0 270px;background:#141417;border:1px solid #222;border-radius:12px;display:flex;flex-direction:column;max-height:calc(100vh - 100px)}
+.col h2{font-size:13px;margin:0;padding:10px 12px;display:flex;justify-content:space-between;border-bottom:1px solid #222;text-transform:uppercase;letter-spacing:.03em;color:#BBB}
+.col .l{padding:8px;overflow-y:auto;flex:1;min-height:60px}.col.drop{outline:2px dashed #F26C0D}
+.card{background:#1C1C20;border:1px solid #2A2A2E;border-radius:10px;padding:9px 10px;margin-bottom:8px;cursor:pointer}
+.card:hover{border-color:#F26C0D}.card .n{font-weight:600}.card .m{color:#9A9AA2;font-size:12px;margin-top:3px}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;margin:4px 4px 0 0;background:#26262B;color:#CCC}
+.t-chaud{background:#4A1D0A;color:#FDBA74}.t-tiede{background:#3A300A;color:#FDE68A}.t-froid{background:#0A2A3A;color:#93C5FD}.t-rel{background:#7C2D12;color:#FFF}
+.fond{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-start;justify-content:center;padding:30px 12px;overflow-y:auto;z-index:10}
+.fiche{background:#141417;border:1px solid #2A2A2E;border-radius:14px;max-width:680px;width:100%;padding:20px}
+.fiche h3{margin:0 0 4px;font-size:19px}.g{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.g label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9A9AA2}.g .w{grid-column:1/-1}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}td{padding:5px 6px;border-bottom:1px solid #222;vertical-align:top}td:first-child{color:#9A9AA2;width:42%}
+.h{font-size:12px;color:#9A9AA2;margin-top:12px;max-height:150px;overflow-y:auto}.act{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+a{color:#FB923C}.vide{color:#666;font-size:12px;text-align:center;padding:10px}
+</style></head><body>
+<header><h1>CRM <b>Swiss Propulsion</b></h1>
+<input id="q" placeholder="Rechercher un nom, un e-mail..." style="min-width:220px">
+<span id="rel"></span><span style="flex:1"></span>
+<button id="aj">+ Ajouter un prospect</button><button id="rf">Actualiser</button></header>
+<div class="board" id="b"><p class="vide">Chargement...</p></div>
+<div class="fond" id="f"><div class="fiche" id="fi"></div></div>
+<script nonce="${nonce}">
+const LIB={MOTIVATION:'Où en est son projet',POSTE:'Poste',SITUATION:'Situation',DISTANCE:'Distance de la frontière',ECHEANCE:'Quand partir',SEGMENT:'Segment',SOURCE:'Source',RDV_CHOIX:'Choix au rendez-vous',ETAPE:'Dernière étape du test',TELEPHONE:'Téléphone',CLIC_RDV:'Clic sur réserver',RDV_RESERVE:'Rendez-vous Calendly réservé',NEWSLETTER_OPTIN:'Newsletter'};
+let COLS=[],P=[],cur=null;
+const $=s=>document.querySelector(s);
+const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a)){if(x==='class')e.className=v;else if(x.startsWith('on'))e.addEventListener(x.slice(2),v);else e.setAttribute(x,v)}for(const c of k.flat())if(c!=null)e.append(c.nodeType?c:document.createTextNode(String(c)));return e};
+const aujourd=()=>new Date().toISOString().slice(0,10);
+const fd=s=>s?new Date(s).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}):'';
+const nomDe=p=>p.nom||[p.attr.PRENOM,p.attr.NOM].filter(Boolean).join(' ')||p.email;
+const aRelancer=p=>p.d_next&&p.d_next<=aujourd()&&!['close','perdu','non_qualifie'].includes(p.col);
+async function charger(){const r=await fetch('/api/crm?data=1',{cache:'no-store'});if(!r.ok){$('#b').textContent='Erreur de chargement.';return}const j=await r.json();COLS=j.colonnes;P=j.prospects;dessiner()}
+async function maj(email,d){const r=await fetch('/api/crm',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,...d})});if(!r.ok)alert('Enregistrement impossible.');return r.ok}
+function dessiner(){const q=$('#q').value.trim().toLowerCase();const b=$('#b');b.textContent='';
+ const nr=P.filter(aRelancer).length;$('#rel').textContent='';if(nr)$('#rel').append(el('span',{class:'alerte',onclick:()=>{$('#q').value='';filtreRel=!filtreRel;dessiner()}},(filtreRel?'Tout afficher · ':'')+nr+' à relancer aujourd\\'hui'));
+ for(const[id,nom]of COLS){const liste=P.filter(p=>p.col===id&&(!q||(nomDe(p)+' '+p.email).toLowerCase().includes(q))&&(!filtreRel||aRelancer(p)));
+  const l=el('div',{class:'l'});const c=el('div',{class:'col'},el('h2',{},nom,el('span',{},liste.length)),l);
+  c.addEventListener('dragover',e=>{e.preventDefault();c.classList.add('drop')});c.addEventListener('dragleave',()=>c.classList.remove('drop'));
+  c.addEventListener('drop',async e=>{e.preventDefault();c.classList.remove('drop');const m=e.dataTransfer.getData('text/plain');const p=P.find(x=>x.email===m);if(!p||p.col===id)return;const av=p.col;p.col=id;if(id==='contacte'&&!p.d_msg)p.d_msg=aujourd();dessiner();if(!await maj(m,{col:id})){p.col=av;dessiner()}});
+  if(!liste.length)l.append(el('p',{class:'vide'},'Aucun'));
+  for(const p of liste){const a=p.attr,seg=String(a.SEGMENT||'').toLowerCase();
+   const k=el('div',{class:'card',draggable:'true',ondragstart:e=>e.dataTransfer.setData('text/plain',p.email),onclick:()=>ouvrir(p)},
+    el('div',{class:'n'},nomDe(p)),el('div',{class:'m'},'Intérêt le '+(fd(p.cree)||'?')+(a.SOURCE||p.source?' · '+(a.SOURCE||p.source):'')),
+    el('div',{},seg?el('span',{class:'tag t-'+(seg.startsWith('chaud')?'chaud':seg.startsWith('ti')?'tiede':'froid')},a.SEGMENT):null,a.RDV_RESERVE?el('span',{class:'tag'},'RDV '+fd(a.RDV_RESERVE)):null,aRelancer(p)?el('span',{class:'tag t-rel'},'À relancer'):p.d_next?el('span',{class:'tag'},'Relance '+fd(p.d_next)):null));
+   l.append(k)}
+  b.append(c)}}
+let filtreRel=false;
+function champ(lab,cle,type,val,large){const i=type==='textarea'?el('textarea',{rows:'5'}):el('input',{type});i.value=val||'';i.dataset.k=cle;return el('label',large?{class:'w'}:{},lab,i)}
+function ouvrir(p){cur=p;const a=p.attr,fi=$('#fi');fi.textContent='';
+ const sel=el('select',{});for(const[id,nom]of COLS){const o=el('option',{value:id},nom);if(id===p.col)o.selected=true;sel.append(o)}sel.dataset.k='col';
+ const tb=el('table',{});for(const[k,v]of Object.entries(a)){if(['PRENOM','NOM'].includes(k)||v===''||v==null)continue;tb.append(el('tr',{},el('td',{},LIB[k]||k),el('td',{},String(v))))}
+ const tel=a.TELEPHONE||p.tel||'';
+ fi.append(el('h3',{},nomDe(p)),el('div',{class:'m'},p.email,tel?' · ':'',tel?el('a',{href:'tel:'+tel.replace(/\\s/g,'')},tel):null),
+  el('div',{class:'m',style:'margin-top:4px'},'Intérêt manifesté le '+(fd(p.cree)||'?')+' · ',el('a',{href:'/api/suivi?p='+encodeURIComponent(p.email),target:'_blank',rel:'noopener'},'Parcours détaillé')),
+  el('div',{class:'g'},el('label',{class:'w'},'Colonne',sel),champ('Premier message','d_msg','date',p.d_msg),champ('Relance 1','d_r1','date',p.d_r1),champ('Relance 2','d_r2','date',p.d_r2),champ('Prochaine relance (alerte)','d_next','date',p.d_next),
+   p.brevo?null:champ('Nom','nom','text',p.nom),p.brevo?null:champ('Téléphone','tel','text',p.tel),champ('Montant closé (€)','montant','text',p.montant),champ('Notes','notes','textarea',p.notes,true)),
+  Object.keys(a).length?el('div',{},el('div',{class:'m',style:'margin-top:14px'},'Réponses au questionnaire'),tb):'',
+  (p.hist||[]).length?el('div',{class:'h'},...p.hist.map(h=>el('div',{},new Date(h.t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+h.a))):'',
+  el('div',{class:'act'},el('button',{onclick:fermer},'Fermer'),el('button',{class:'p',onclick:enregistrer},'Enregistrer')));
+ $('#f').style.display='flex'}
+function fermer(){$('#f').style.display='none';cur=null}
+async function enregistrer(){if(!cur)return;const d={};for(const i of $('#fi').querySelectorAll('[data-k]'))d[i.dataset.k]=i.value;
+ if(await maj(cur.email,d)){Object.assign(cur,d);fermer();charger()}}
+$('#f').addEventListener('click',e=>{if(e.target.id==='f')fermer()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')fermer()});
+$('#q').addEventListener('input',dessiner);$('#rf').addEventListener('click',charger);
+$('#aj').addEventListener('click',async()=>{const email=(prompt('E-mail du prospect :')||'').trim().toLowerCase();if(!email)return;const nom=prompt('Nom du prospect :')||'';const source=prompt('Source (LinkedIn, message, recommandation...) :','LinkedIn')||'Ajout manuel';if(await maj(email,{ajout:1,nom,source,col:'a_traiter'}))charger()});
+charger();setInterval(()=>{if(!cur)charger()},120000);
+</script></body></html>`;
+}

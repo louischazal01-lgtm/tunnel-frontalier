@@ -3,6 +3,7 @@
 // Variables Vercel : CALENDLY_SIGNING_KEY (clé de signature du webhook), BREVO_API_KEY.
 // Attribut Brevo à créer (type Date) : RDV_RESERVE.
 import crypto from 'node:crypto';
+import { pipeline, redisConfig } from '../lib/redis.js';
 
 export const config = { api: { bodyParser: false } };
 
@@ -54,6 +55,18 @@ export default async function handler(req, res) {
       headers: { 'api-key': KEY, 'Content-Type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ email, attributes: { RDV_RESERVE: today }, updateEnabled: true })
     });
+    // CRM : un prospect qui réserve passe en « Appel pré-qualif booké » (sauf s'il est déjà plus loin)
+    if (redisConfig()) {
+      try {
+        const k = 'crm:' + email;
+        const [col, hist] = await pipeline([['HGET', k, 'col'], ['HGET', k, 'hist']]);
+        if (!col || ['a_traiter', 'contacte', 'relance', 'injoignable'].includes(col)) {
+          let h = []; try { h = hist ? JSON.parse(hist) : []; } catch {}
+          h.unshift({ t: Date.now(), a: 'Rendez-vous réservé sur Calendly' + (d.payload?.scheduled_event?.name ? ' (' + String(d.payload.scheduled_event.name).slice(0, 80) + ')' : '') });
+          await pipeline([['HSET', k, 'col', 'preq', 'maj', String(Date.now()), 'hist', JSON.stringify(h.slice(0, 60))]]);
+        }
+      } catch {}
+    }
     res.status(200).json({ ok: r.ok || r.status === 204 });
   } catch {
     res.status(200).json({ ok: false });
