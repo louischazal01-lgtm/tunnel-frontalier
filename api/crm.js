@@ -98,11 +98,15 @@ export default async function handler(req, res) {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Cache-Control', 'no-store, private');
   res.setHeader('X-Frame-Options', 'DENY');
+  // Adresse secrète : /crm/<CRM_CLE>. Sans la bonne clé, la page n'existe pas (404), sans même demander de mot de passe.
+  const url = new URL(req.url, 'http://x');
+  const CLE = process.env.CRM_CLE || '';
+  const cle = url.searchParams.get('cle') || '';
+  if (!CLE || CLE.length < 16 || !safeEqual(cle, CLE)) { res.status(404).send('Not found'); return; }
   if (!autorise(req)) {
     res.setHeader('WWW-Authenticate', 'Basic realm="CRM Swiss Propulsion", charset="UTF-8"');
     res.status(401).send('Accès restreint.'); return;
   }
-  const url = new URL(req.url, 'http://x');
 
   if (req.method === 'POST') {
     const orig = String(req.headers.origin || '');
@@ -157,10 +161,11 @@ export default async function handler(req, res) {
   const nonce = crypto.randomBytes(16).toString('base64');
   res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`);
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.status(200).send(page(nonce));
+  res.status(200).send(page(nonce, cle));
 }
 
-function page(nonce) {
+function page(nonce, cle) {
+  const Q = '?cle=' + encodeURIComponent(cle);
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CRM · Swiss Propulsion</title>
 <style>
@@ -201,8 +206,8 @@ const aujourd=()=>new Date().toISOString().slice(0,10);
 const fd=s=>s?new Date(s).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}):'';
 const nomDe=p=>p.nom||[p.attr.PRENOM,p.attr.NOM].filter(Boolean).join(' ')||p.email;
 const aRelancer=p=>p.d_next&&p.d_next<=aujourd()&&!['close','perdu','non_qualifie'].includes(p.col);
-async function charger(){const r=await fetch('/api/crm?data=1',{cache:'no-store'});if(!r.ok){$('#b').textContent='Erreur de chargement.';return}const j=await r.json();COLS=j.colonnes;P=j.prospects;dessiner()}
-async function maj(email,d){const r=await fetch('/api/crm',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,...d})});if(!r.ok)alert('Enregistrement impossible.');return r.ok}
+async function charger(){const r=await fetch('/api/crm${Q}&data=1',{cache:'no-store'});if(!r.ok){$('#b').textContent='Erreur de chargement.';return}const j=await r.json();COLS=j.colonnes;P=j.prospects;dessiner()}
+async function maj(email,d){const r=await fetch('/api/crm${Q}',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,...d})});if(!r.ok)alert('Enregistrement impossible.');return r.ok}
 function dessiner(){const q=$('#q').value.trim().toLowerCase();const b=$('#b');b.textContent='';
  const nr=P.filter(aRelancer).length;$('#rel').textContent='';if(nr)$('#rel').append(el('span',{class:'alerte',onclick:()=>{$('#q').value='';filtreRel=!filtreRel;dessiner()}},(filtreRel?'Tout afficher · ':'')+nr+' à relancer aujourd\\'hui'));
  for(const[id,nom]of COLS){const liste=P.filter(p=>p.col===id&&(!q||(nomDe(p)+' '+p.email).toLowerCase().includes(q))&&(!filtreRel||aRelancer(p)));

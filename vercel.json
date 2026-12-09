@@ -32,8 +32,8 @@
       "destination": "/"
     },
     {
-      "source": "/crm",
-      "destination": "/api/crm"
+      "source": "/crm/:cle",
+      "destination": "/api/crm?cle=:cle"
     },
     {
       "source": "/lien",
