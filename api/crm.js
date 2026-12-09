@@ -82,10 +82,13 @@ async function donnees() {
 
   const mails = [...parMail.keys()];
   if (redisConfig() && mails.length) {
-    const r = await pipeline(mails.map(e => ['HGETALL', 'crm:' + e])).catch(() => []);
+    const r = await pipeline([...mails.map(e => ['HGETALL', 'crm:' + e]), ...mails.map(e => ['HGET', 'lead:' + e, 'debut'])]).catch(() => []);
     mails.forEach((e, i) => {
       const s = objet(r[i]);
       const p = parMail.get(e);
+      // Date d'intérêt = dernier passage dans le questionnaire si on l'a, sinon création du contact
+      const deb = +r[mails.length + i];
+      if (deb) p.cree = new Date(deb).toISOString();
       p.col = COLS.has(s.col) ? s.col : (p.attr.RDV_RESERVE ? 'preq' : 'a_traiter');
       for (const k of CHAMPS_TEXTE) if (s[k]) p[k] = s[k];
       if (s.cree && !p.cree) p.cree = new Date(+s.cree).toISOString();
@@ -96,7 +99,9 @@ async function donnees() {
   } else {
     for (const p of parMail.values()) { p.col = p.attr.RDV_RESERVE ? 'preq' : 'a_traiter'; p.hist = []; }
   }
-  return [...parMail.values()].sort((a, b) => String(b.cree || '').localeCompare(String(a.cree || '')));
+  // On n'affiche que les leads arrivés depuis CRM_DEBUT (par défaut le 7/12/2026), plus les ajouts manuels
+  const DEBUT = process.env.CRM_DEBUT || '2026-12-07';
+  return [...parMail.values()].filter(p => !p.brevo || String(p.cree || '').slice(0, 10) >= DEBUT).sort((a, b) => String(b.cree || '').localeCompare(String(a.cree || '')));
 }
 
 async function lireCorps(req) {
