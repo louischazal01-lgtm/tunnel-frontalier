@@ -199,11 +199,25 @@ export default async function handler(req, res) {
   const A = c => c.attributes || {};
   // Filtre par profil (cases chauds / tièdes / froids cliquables)
   const SEGS = { chaud: 'Chaud', tiede: 'Tiède', froid: 'Froid' };
-  const segF = SEGS[url.searchParams.get('seg')] ? url.searchParams.get('seg') : '';
-  const affiches = segF ? prospects.filter(c => A(c).SEGMENT === SEGS[segF]) : prospects;
+  const segQ = url.searchParams.get('seg');
+  const segF = SEGS[segQ] || segQ === 'rdv' ? segQ : '';
+  // Rendez-vous Calendly réservés : type (gratuit / payant) et date, depuis le webhook, sinon d'après le choix dans le tunnel
+  const reserves = prospects.filter(c => A(c).RDV_RESERVE);
+  const RDV = {};
+  if (redisConfig() && reserves.length) {
+    try {
+      const r = await pipeline(reserves.map(c => ['HGETALL', 'rdv:' + String(c.email).toLowerCase()]));
+      reserves.forEach((c, i) => { let o = r[i] || {}; if (Array.isArray(o)) { const x = {}; for (let k = 0; k + 1 < o.length; k += 2) x[o[k]] = o[k + 1]; o = x; } RDV[c.email] = o; });
+    } catch {}
+  }
+  const typeRdv = c => { const o = RDV[c.email] || {}; if (o.type) return o.type; return /gratuit/i.test(A(c).RDV_CHOIX || '') ? 'gratuit' : 'payant'; };
+  const dateRdv = c => { const o = RDV[c.email] || {}; if (!o.debut) return ''; try { return new Date(o.debut).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+  const nGratuit = reserves.filter(c => typeRdv(c) === 'gratuit').length, nPayant = reserves.length - nGratuit;
+  const affiches = segF === 'rdv' ? reserves : segF ? prospects.filter(c => A(c).SEGMENT === SEGS[segF]) : prospects;
   const lignesP = affiches.slice(0, 200).map(c => {
     const a = A(c), seg = a.SEGMENT || '';
-    return `<tr><td>${esc((c.createdAt || '').slice(0, 10))}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=${nbJours}">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td><td>${esc(a.RDV_CHOIX || '')}</td><td>${esc(a.ETAPE || '')}</td></tr>`;
+    const rdvCell = segF === 'rdv' ? `<td>${typeRdv(c) === 'gratuit' ? '<span class="seg tiede">Gratuit</span>' : '<span class="seg chaud">Payant 50 €</span>'}${dateRdv(c) ? ' ' + esc(dateRdv(c)) : ''}</td>` : '';
+    return `<tr><td>${esc((c.createdAt || '').slice(0, 10))}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=${nbJours}">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td>${rdvCell}<td>${esc(a.RDV_CHOIX || '')}</td><td>${esc(a.ETAPE || '')}</td></tr>`;
   }).join('');
   const segCompte = s => prospects.filter(c => A(c).SEGMENT === s).length;
 
@@ -217,7 +231,7 @@ export default async function handler(req, res) {
 .w{max-width:1100px;margin:0 auto;padding:28px 18px 60px}h1{font-size:24px;margin:0}h1 span{color:var(--or)}h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--or);margin:0 0 14px}h3{font-size:15px;margin:0 0 12px}
 .sub{color:var(--m);margin:4px 0 18px}.per{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:22px}a{color:var(--or)}td a{color:var(--t);font-weight:600;text-decoration:none;border-bottom:1px solid var(--or)}td a:hover{color:var(--or)}
 .per a{color:var(--m);text-decoration:none;border:1px solid var(--bd);border-radius:999px;padding:6px 13px;font-size:14px}.per a.on{background:var(--or);border-color:var(--or);color:#fff;font-weight:600}
-.k{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}.k div{background:var(--s);border:1px solid var(--bd);border-radius:14px;padding:16px}.k b{display:block;font-size:30px;color:var(--or);line-height:1.1}.k span{color:var(--m);font-size:13px}.kf a{display:block;background:var(--s);border:1px solid var(--bd);border-radius:14px;padding:16px;text-decoration:none;cursor:pointer}.kf a:hover{border-color:var(--or)}.kf a.on{border-color:var(--or);box-shadow:0 0 0 1px var(--or) inset}
+.k{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}.k div{background:var(--s);border:1px solid var(--bd);border-radius:14px;padding:16px}.k b{display:block;font-size:30px;color:var(--or);line-height:1.1}.k span{color:var(--m);font-size:13px}.k a.kl{display:block;background:var(--s);border:1px solid var(--bd);border-radius:14px;padding:16px;text-decoration:none}.k a.kl:hover{border-color:var(--or)}.kf a{display:block;background:var(--s);border:1px solid var(--bd);border-radius:14px;padding:16px;text-decoration:none;cursor:pointer}.kf a:hover{border-color:var(--or)}.kf a.on{border-color:var(--or);box-shadow:0 0 0 1px var(--or) inset}
 .card{background:var(--s);border:1px solid var(--bd);border-radius:14px;padding:18px;margin-bottom:16px;overflow-x:auto}.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}.g2 .card{margin:0}.g2+.card,.card+.g2{margin-top:16px}
 table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:left;color:var(--m);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid var(--bd);white-space:nowrap}td{padding:8px;border-bottom:1px solid var(--bd);white-space:nowrap}td.n{text-align:right;font-variant-numeric:tabular-nums}.rouge{color:#FF6B6B;font-weight:700}
 .bt{display:inline-block;width:100%;min-width:90px;height:8px;background:#0E0C0B;border-radius:99px;overflow:hidden;vertical-align:middle}.bt i{display:block;height:100%;border-radius:99px}
@@ -238,7 +252,7 @@ ${alerte}
  <div><b>${U['vue:motivation'] || 0}</b><span>ont commencé le test (${pc(U['vue:motivation'] || 0, visites)} %)</span></div>
  <div><b>${U['vue:email'] || 0}</b><span>arrivés à l'e-mail (${pc(U['vue:email'] || 0, visites)} %)</span></div>
  <div><b>${U['fin'] || 0}</b><span>jusqu'au bout (${pc(U['fin'] || 0, visites)} %)</span></div>
- <div><b>${U['rdv_pris'] || 0}</b><span>créneaux réservés sur Calendly</span></div>
+ <a class="kl" href="?j=${nbJours}&seg=rdv#prospects"><b>${U['rdv_pris'] || 0}</b><span>créneaux réservés sur Calendly · voir</span></a>
  <div><b>${ov}</b><span>visiteurs de la page offre</span></div>
 </div>
 ${graphe ? `<div class="card"><h2>Jour par jour</h2>${graphe}</div>` : ''}
@@ -252,9 +266,9 @@ ${graphe ? `<div class="card"><h2>Jour par jour</h2>${graphe}</div>` : ''}
 <div class="g2"><div class="card"><h2>Page offre : jusqu'où ils lisent</h2>${scroll}</div><div class="card"><h2>Page offre : d'où ils arrivent</h2>${offreProfil}</div></div>
 <div class="card"><h2>Clics</h2>${clics}</div>
 <div class="card"><h2>Questions posées à l'assistant</h2>${questions}</div>
-<div class="card" id="prospects"><h2>Prospects du nouveau tunnel (${segF ? affiches.length + ' ' + SEGS[segF].toLowerCase() + (affiches.length > 1 ? 's' : '') + ' sur ' + prospects.length : prospects.length})</h2>
-<div class="k kf" style="margin-bottom:12px">${[['chaud', 'Chaud', 'chauds'], ['tiede', 'Tiède', 'tièdes'], ['froid', 'Froid', 'froids']].map(([id, v, l]) => `<a href="?j=${nbJours}${segF === id ? '' : '&seg=' + id}#prospects" class="${segF === id ? 'on' : ''}"><b>${segCompte(v)}</b><span>${l}${segF === id ? ' · afficher tout' : ''}</span></a>`).join('')}</div>
-${brevoErr ? `<p class="vide">${esc(brevoErr)}</p>` : prospects.length ? `<table><tr><th>Date</th><th>Nom</th><th>Téléphone</th><th>E-mail</th><th>Profil</th><th>Choix</th><th>Dernière étape</th></tr>${lignesP}</table>` : '<p class="vide">Aucun prospect pour le moment.</p>'}</div>
+<div class="card" id="prospects"><h2>Prospects du nouveau tunnel (${segF === 'rdv' ? affiches.length + ' avec rendez-vous réservé : ' + nGratuit + ' gratuit' + (nGratuit > 1 ? 's' : '') + ', ' + nPayant + ' payant' + (nPayant > 1 ? 's' : '') + ' sur ' + prospects.length : segF ? affiches.length + ' ' + SEGS[segF].toLowerCase() + (affiches.length > 1 ? 's' : '') + ' sur ' + prospects.length : prospects.length})</h2>
+<div class="k kf" style="margin-bottom:12px">${[['chaud', 'Chaud', 'chauds'], ['tiede', 'Tiède', 'tièdes'], ['froid', 'Froid', 'froids']].map(([id, v, l]) => `<a href="?j=${nbJours}${segF === id ? '' : '&seg=' + id}#prospects" class="${segF === id ? 'on' : ''}"><b>${segCompte(v)}</b><span>${l}${segF === id ? ' · afficher tout' : ''}</span></a>`).join('')}<a href="?j=${nbJours}${segF === 'rdv' ? '' : '&seg=rdv'}#prospects" class="${segF === 'rdv' ? 'on' : ''}"><b>${reserves.length}</b><span>rendez-vous réservés (${nGratuit} gratuit${nGratuit > 1 ? 's' : ''}, ${nPayant} payant${nPayant > 1 ? 's' : ''})${segF === 'rdv' ? ' · afficher tout' : ''}</span></a></div>
+${brevoErr ? `<p class="vide">${esc(brevoErr)}</p>` : prospects.length ? `<table><tr><th>Date</th><th>Nom</th><th>Téléphone</th><th>E-mail</th><th>Profil</th>${segF === 'rdv' ? '<th>Rendez-vous</th>' : ''}<th>Choix</th><th>Dernière étape</th></tr>${lignesP}</table>` : '<p class="vide">Aucun prospect pour le moment.</p>'}</div>
 <details class="card"><summary>Remettre les statistiques à zéro</summary>
 <form method="post" action="/api/suivi" style="margin-top:12px">
 <p class="note">Efface tous les compteurs et les questions à l'assistant. Définitif. Les e-mails indiqués sont aussi supprimés de Brevo.</p>

@@ -55,6 +55,15 @@ export default async function handler(req, res) {
       headers: { 'api-key': KEY, 'Content-Type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ email, attributes: { RDV_RESERVE: today }, updateEnabled: true })
     });
+    // Détail du rendez-vous (type gratuit / payant, date) pour le suivi
+    if (redisConfig()) {
+      try {
+        const ev = d.payload?.scheduled_event || {};
+        const nom = String(ev.name || '').slice(0, 120);
+        const type = /information|gratuit|d[ée]couverte/i.test(nom) ? 'gratuit' : 'payant';
+        await pipeline([['HSET', 'rdv:' + email, 'nom', nom, 'type', type, 'debut', String(ev.start_time || ''), 't', String(Date.now())], ['EXPIRE', 'rdv:' + email, 60 * 60 * 24 * 400]]);
+      } catch {}
+    }
     // CRM : un prospect qui réserve passe en « Appel pré-qualif booké » (sauf s'il est déjà plus loin)
     if (redisConfig()) {
       try {
