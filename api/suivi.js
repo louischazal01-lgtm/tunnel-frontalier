@@ -28,7 +28,7 @@ const LIB = {
   distance: { moins_1h: "Moins d'1 h", '1_2h': "1 à 2 h", loin_pret: "Loin, prêt à déménager", loin_fixe: "Loin, ne déménage pas" },
   echeance: { moins_3m: "Tout de suite", '3_6m': "3 à 6 mois", '6_12m': "6 à 12 mois", pas_date: "Pas de date" },
   recherche: { accompagnement: "Être accompagné", avis: "Un avis d'expert", infos: "Des infos" },
-  rdv: { rdv_now: "Réserver / être rappelé", rdv_later: "Plus tard", voir_offre: "Voir l'accompagnement" },
+  rdv: { rdv_now: "Consultation 50 € (ou appel gratuit si chaud)", rdv_decouverte: "Appel découverte gratuit", rdv_later: "Plus tard", voir_offre: "Page de l'accompagnement" },
   source: { post_li: "Post LinkedIn", newsletter: "Newsletter", dm: "Message privé", facebook: "Groupe Facebook", bouche_oreille: "Bouche-à-oreille", recherche: "Recherche", autre: "Autre" }
 };
 const QUESTIONS = [['motivation', 'Où en est votre projet'], ['poste', 'Votre poste'], ['situation', 'Votre situation'], ['distance', 'Distance'], ['echeance', 'Quand partir'], ['recherche', 'Ce que vous cherchez'], ['rdv', 'Choix au rendez-vous'], ['source', 'Comment ils vous ont connu']];
