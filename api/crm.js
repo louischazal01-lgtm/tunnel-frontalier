@@ -67,6 +67,18 @@ async function contactsBrevo() {
   return out;
 }
 
+// Questions du tunnel, dans l'ordre, avec les libellés des réponses
+const REP_LIB = {
+  motivation: { q: 'Où en est son projet', v: { postule_sans_retour: 'A postulé en Suisse, sans retour', je_commence: 'Commence tout juste', comprendre_systeme: 'Veut comprendre le système', curiosite: 'Découvre par curiosité' } },
+  poste: { q: 'Son poste', v: { cadre: 'Cadre ou manager', specialiste: 'Spécialiste expérimenté', employe: 'Employé ou technicien', junior: 'Jeune diplômé ou moins de 3 ans' } },
+  situation: { q: 'Sa situation', v: { en_poste: 'En poste en France', fin_contrat: 'Fin de contrat / préavis', en_recherche: "En recherche d'emploi", recherche_court: 'En recherche < 6 mois', recherche_long: 'En recherche > 6 mois', deja_en_suisse: 'Déjà en Suisse' } },
+  distance: { q: 'Distance de la frontière', v: { moins_1h: "Moins d'1 heure", '1_2h': 'Entre 1 et 2 heures', loin_pret: 'Plus loin, prêt à déménager', loin_fixe: 'Plus loin, ne déménage pas' } },
+  echeance: { q: 'Quand partir', v: { moins_3m: 'Moins de 3 mois', '3_6m': '3 à 6 mois', '6_12m': '6 à 12 mois', pas_date: 'Ne sait pas encore' } },
+  recherche: { q: 'De quoi il a le plus besoin', v: { accompagnement: "Quelqu'un à ses côtés jusqu'aux entretiens", avis: "Un regard d'expert sur son dossier", infos: "Juste des infos pour l'instant" } },
+  rdv: { q: 'Choix au rendez-vous', v: { rdv_now: 'Consultation payante 50 € (ou appel gratuit si chaud)', rdv_decouverte: 'Appel découverte gratuit', rdv_later: "Plus tard, découvrir d'abord", voir_offre: "Page de l'accompagnement" } },
+  source: { q: 'Comment il nous a connus', v: { post_li: 'Post LinkedIn', newsletter: 'Newsletter', dm: 'Message direct', facebook: 'Groupe Facebook', bouche_oreille: 'Bouche-à-oreille', recherche: 'Recherche (Google/ChatGPT)', autre: 'Autre' } }
+};
+
 async function donnees() {
   const [brevo, manuels] = await Promise.all([
     contactsBrevo().catch(() => []),
@@ -98,6 +110,43 @@ async function donnees() {
     });
   } else {
     for (const p of parMail.values()) { p.col = p.attr.RDV_RESERVE ? 'preq' : 'a_traiter'; p.hist = []; }
+  }
+  // Toutes les réponses au questionnaire : parcours enregistré (chaque réponse donnée) + fiche du suivi
+  if (redisConfig() && mails.length) {
+    try {
+      const r1 = await pipeline(mails.flatMap(e => [['HGET', 'lead:' + e, 'r'], ['SMEMBERS', 'lead_s:' + e]]));
+      const sidsPar = mails.map((e, i) => (r1[2 * i + 1] || []).slice(0, 20));
+      const tous = [...new Set(sidsPar.flat())];
+      const listes = tous.length ? await pipeline(tous.map(sid => ['LRANGE', 's:' + sid, 0, -1])) : [];
+      const parSid = new Map(tous.map((sid, i) => [sid, listes[i] || []]));
+      mails.forEach((e, i) => {
+        const brut = {};
+        const evts = [];
+        for (const sid of sidsPar[i]) for (const x of parSid.get(sid) || []) { try { const o = JSON.parse(x); if (o.e === 'rep' && o.k && o.v) evts.push(o); } catch {} }
+        evts.sort((a, b) => a.t - b.t).forEach(o => { brut[o.k] = o.v; });
+        try { const rr = r1[2 * i] ? JSON.parse(r1[2 * i]) : {}; for (const k of Object.keys(REP_LIB)) if (rr[k]) brut[k] = rr[k]; } catch {}
+        const rep = {};
+        for (const [k, t] of Object.entries(REP_LIB)) if (brut[k]) rep[t.q] = (t.v && t.v[brut[k]]) || String(brut[k]);
+        if (Object.keys(rep).length) parMail.get(e).rep = rep;
+      });
+    } catch {}
+  }
+  // Prospects arrivés avant le 8/12 (18h45) : poste et besoin non enregistrés, on déduit ce qui est certain du classement
+  for (const p of parMail.values()) {
+    const a = p.attr || {}, seg = String(a.SEGMENT || '');
+    if (!seg || (p.rep && p.rep['Son poste'])) continue;
+    const rep = p.rep || {};
+    if (seg === 'Chaud') {
+      rep['Son poste'] = 'Cadre, manager ou spécialiste (déduit du profil chaud)';
+      rep['De quoi il a le plus besoin'] = "Quelqu'un à ses côtés jusqu'aux entretiens (déduit du profil chaud)";
+    } else if (seg === 'Froid' && a.MOTIVATION !== 'Découvre par curiosité' && a.ECHEANCE !== 'Ne sait pas encore') {
+      rep['De quoi il a le plus besoin'] = "Juste des infos pour l'instant (déduit du profil froid)";
+      rep['Son poste'] = 'Non enregistré (arrivé avant le 8/12)';
+    } else {
+      rep['Son poste'] = 'Non enregistré (arrivé avant le 8/12)';
+      rep['De quoi il a le plus besoin'] = 'Non enregistré (arrivé avant le 8/12)';
+    }
+    p.rep = rep;
   }
   // On n'affiche que les leads arrivés depuis CRM_DEBUT (par défaut le 7/12/2026), plus les ajouts manuels
   const DEBUT = process.env.CRM_DEBUT || '2026-12-07';
@@ -293,13 +342,13 @@ let filtreRel=false;
 function champ(lab,cle,type,val,large){const i=type==='textarea'?el('textarea',{rows:'5'}):el('input',{type});i.value=val||'';i.dataset.k=cle;return el('label',large?{class:'w'}:{},lab,i)}
 function ouvrir(p){cur=p;const a=p.attr,fi=$('#fi');fi.textContent='';
  const sel=el('select',{});for(const[id,nom]of COLS){const o=el('option',{value:id},nom);if(id===p.col)o.selected=true;sel.append(o)}sel.dataset.k='col';
- const tb=el('table',{});for(const[k,v]of Object.entries(a)){if(['PRENOM','NOM'].includes(k)||v===''||v==null)continue;tb.append(el('tr',{},el('td',{},LIB[k]||k),el('td',{},String(v))))}
+ const tb=el('table',{});const R=p.rep||{};for(const[q,v]of Object.entries(R))tb.append(el('tr',{},el('td',{},q),el('td',{},v)));const dejaVu=Object.keys(R).length?['MOTIVATION','SITUATION','DISTANCE','ECHEANCE','SOURCE','RDV_CHOIX']:[];for(const[k,v]of Object.entries(a)){if(['PRENOM','NOM'].includes(k)||dejaVu.includes(k)||v===''||v==null)continue;tb.append(el('tr',{},el('td',{},LIB[k]||k),el('td',{},String(v))))}
  const tel=a.TELEPHONE||p.tel||'';
  fi.append(el('h3',{},nomDe(p)),el('div',{class:'m'},p.email,tel?' · ':'',tel?el('a',{href:'tel:'+tel.replace(/\\s/g,'')},tel):null),
   el('div',{class:'m',style:'margin-top:4px'},'Intérêt manifesté le '+(fd(p.cree)||'?')+' · ',el('a',{href:'/api/suivi?p='+encodeURIComponent(p.email),target:'_blank',rel:'noopener'},'Parcours détaillé')),
   el('div',{class:'g'},el('label',{class:'w'},'Colonne',sel),champ('Premier message','d_msg','date',p.d_msg),champ('Relance 1','d_r1','date',p.d_r1),champ('Relance 2','d_r2','date',p.d_r2),champ('Prochaine relance (alerte)','d_next','date',p.d_next),
    p.brevo?null:champ('Nom','nom','text',p.nom),p.brevo?null:champ('Téléphone','tel','text',p.tel),champ('Montant closé (€)','montant','text',p.montant),champ('Notes','notes','textarea',p.notes,true)),
-  Object.keys(a).length?el('div',{},el('div',{class:'m',style:'margin-top:14px'},'Réponses au questionnaire'),tb):'',
+  Object.keys(a).length||p.rep?el('div',{},el('div',{class:'m',style:'margin-top:14px'},'Réponses au questionnaire'),tb):'',
   (p.hist||[]).length?el('div',{class:'h'},...p.hist.map(h=>el('div',{},new Date(h.t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+h.a+(h.par?' ('+h.par+')':'')))):'',
   el('div',{class:'act'},el('button',{onclick:fermer},'Fermer'),el('button',{class:'p',onclick:enregistrer},'Enregistrer')));
  $('#f').style.display='flex'}
