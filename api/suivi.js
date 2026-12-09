@@ -321,6 +321,7 @@ async function afficherFiche(res, email, j) {
   const tel = a.SMS || a.TELEPHONE || (rep && rep.tel) || '';
 
   const lignes = [];
+  if (rep && !Object.keys(rep).length) rep = null;
   if (rep) {
     for (const [q, titre] of QUESTIONS) if (rep[q]) lignes.push([titre, lib(q, rep[q])]);
     if (rep.segment) lignes.push(['Profil', { chaud: 'Chaud', tiede: 'Tiède', froid: 'Froid' }[rep.segment] || rep.segment]);

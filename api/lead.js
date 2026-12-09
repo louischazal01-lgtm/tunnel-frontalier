@@ -79,7 +79,16 @@ export default async function handler(req, res) {
       const rep = {}; for (const c of champs) if (d[c] !== undefined && d[c] !== '') rep[c] = String(d[c]).slice(0, 200);
       const sid = String(d.sid || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40);
       const k = 'lead:' + email;
-      const cmds = [['HSET', k, 'r', JSON.stringify(rep), 'maj', String(Date.now())], ['HSETNX', k, 'debut', String(Date.now())], ['EXPIRE', k, PARCOURS]];
+      // Fusion avec les réponses déjà enregistrées : un appel partiel (clic sur un bouton) n'efface rien
+      if (Object.keys(rep).length) {
+        try {
+          const [ancien] = await pipeline([['HGET', k, 'r']]);
+          if (ancien) { const a = JSON.parse(ancien); for (const c of Object.keys(a)) if (!(c in rep)) rep[c] = a[c]; }
+        } catch (e) {}
+      }
+      const cmds = Object.keys(rep).length
+        ? [['HSET', k, 'r', JSON.stringify(rep), 'maj', String(Date.now())], ['HSETNX', k, 'debut', String(Date.now())], ['EXPIRE', k, PARCOURS]]
+        : [['HSETNX', k, 'debut', String(Date.now())], ['EXPIRE', k, PARCOURS]];
       if (sid) cmds.push(['SADD', 'lead_s:' + email, sid], ['EXPIRE', 'lead_s:' + email, PARCOURS]);
       await pipeline(cmds);
     } catch (e) { /* ne bloque jamais l'enregistrement Brevo */ }
