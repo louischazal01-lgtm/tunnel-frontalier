@@ -208,10 +208,23 @@ export default async function handler(req, res) {
   const dateRdv = c => { const o = RDV[c.email] || {}; if (!o.debut) return ''; try { return new Date(o.debut).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
   const nGratuit = reserves.filter(c => typeRdv(c) === 'gratuit').length, nPayant = reserves.length - nGratuit;
   const affiches = segF === 'rdv' ? reserves : segF ? prospects.filter(c => A(c).SEGMENT === SEGS[segF]) : prospects;
-  const lignesP = affiches.slice(0, 200).map(c => {
+  const ligneP = c => {
     const a = A(c), seg = a.SEGMENT || '';
     const rdvCell = segF === 'rdv' ? `<td>${typeRdv(c) === 'gratuit' ? '<span class="seg tiede">Gratuit</span>' : '<span class="seg chaud">Payant 50 €</span>'}${dateRdv(c) ? ' ' + esc(dateRdv(c)) : ''}</td>` : '';
-    return `<tr><td>${esc((c.dateInteret || c.createdAt || '').slice(0, 10))}${c.dateInteret && c.createdAt && c.dateInteret.slice(0, 10) !== c.createdAt.slice(0, 10) ? ' <span title="Déjà venu le ' + esc(c.createdAt.slice(0, 10)) + '" style="color:var(--m)">(revenu)</span>' : ''}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=${nbJours}">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td>${rdvCell}<td>${esc(a.RDV_CHOIX || '')}</td><td>${esc(a.ETAPE || '')}</td></tr>`;
+    const revenu = c.dateInteret && c.createdAt && c.dateInteret.slice(0, 10) !== c.createdAt.slice(0, 10) ? ' <span title="Déjà venu le ' + esc(c.createdAt.slice(0, 10)) + '" style="color:var(--m)">(revenu)</span>' : '';
+    const heure = (() => { try { return new Date(c.dateInteret || c.createdAt).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } })();
+    return `<tr><td>${esc(heure)}${revenu}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=${nbJours}">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td>${rdvCell}<td>${esc(a.RDV_CHOIX || '')}</td><td>${esc(a.ETAPE || '')}</td></tr>`;
+  };
+  // Accordéon : un bloc par jour (heure de Paris), le plus récent ouvert
+  const jourDe = c => { try { return jour(new Date(c.dateInteret || c.createdAt)); } catch { return ''; } };
+  const parJourP = new Map();
+  for (const c of affiches.slice(0, 300)) { const j = jourDe(c); if (!parJourP.has(j)) parJourP.set(j, []); parJourP.get(j).push(c); }
+  const enTete = `<tr><th>Heure</th><th>Nom</th><th>Téléphone</th><th>E-mail</th><th>Profil</th>${segF === 'rdv' ? '<th>Rendez-vous</th>' : ''}<th>Choix</th><th>Dernière étape</th></tr>`;
+  const libJour = j => { try { const d = new Date(j + 'T12:00:00Z'); const t = d.toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'Europe/Paris' }); return t.charAt(0).toUpperCase() + t.slice(1); } catch { return j; } };
+  const lignesP = [...parJourP.entries()].map(([j, liste], idx) => {
+    const n = { Chaud: 0, 'Tiède': 0, Froid: 0 }; for (const c of liste) if (n[A(c).SEGMENT] !== undefined) n[A(c).SEGMENT]++;
+    const detail = [n.Chaud ? n.Chaud + ' chaud' + (n.Chaud > 1 ? 's' : '') : '', n['Tiède'] ? n['Tiède'] + ' tiède' + (n['Tiède'] > 1 ? 's' : '') : '', n.Froid ? n.Froid + ' froid' + (n.Froid > 1 ? 's' : '') : ''].filter(Boolean).join(', ');
+    return `<details class="jourp"${idx === 0 ? ' open' : ''}><summary><b>${esc(libJour(j))}</b> · ${liste.length} prospect${liste.length > 1 ? 's' : ''}${detail ? ' <span>(' + esc(detail) + ')</span>' : ''}</summary><table>${enTete}${liste.map(ligneP).join('')}</table></details>`;
   }).join('');
   const segCompte = s => prospects.filter(c => A(c).SEGMENT === s).length;
 
@@ -220,6 +233,7 @@ export default async function handler(req, res) {
 
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Suivi · Swiss Propulsion</title>
 <style>
+.jourp{border:1px solid var(--bd,#333);border-radius:10px;margin:8px 0;overflow:hidden}.jourp summary{cursor:pointer;padding:10px 14px;list-style:revert}.jourp summary span{color:var(--m,#9aa)}.jourp[open] summary{border-bottom:1px solid var(--bd,#333)}.jourp table{margin:0}
 :root{--bg:#131110;--s:#1B1918;--s2:#23201F;--bd:#2E2A28;--or:#F26C0D;--t:#F0EDEA;--m:#9A8F87}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
 .w{max-width:1100px;margin:0 auto;padding:28px 18px 60px}h1{font-size:24px;margin:0}h1 span{color:var(--or)}h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--or);margin:0 0 14px}h3{font-size:15px;margin:0 0 12px}
@@ -262,7 +276,7 @@ ${graphe ? `<div class="card"><h2>Jour par jour</h2>${graphe}</div>` : ''}
 <div class="card"><h2>Questions posées à l'assistant</h2>${questions}</div>
 <div class="card" id="prospects"><h2>Prospects du nouveau tunnel (${segF === 'rdv' ? affiches.length + ' avec rendez-vous réservé : ' + nGratuit + ' gratuit' + (nGratuit > 1 ? 's' : '') + ', ' + nPayant + ' payant' + (nPayant > 1 ? 's' : '') + ' sur ' + prospects.length : segF ? affiches.length + ' ' + SEGS[segF].toLowerCase() + (affiches.length > 1 ? 's' : '') + ' sur ' + prospects.length : prospects.length})</h2>
 <div class="k kf" style="margin-bottom:12px">${[['chaud', 'Chaud', 'chauds'], ['tiede', 'Tiède', 'tièdes'], ['froid', 'Froid', 'froids']].map(([id, v, l]) => `<a href="?j=${nbJours}${segF === id ? '' : '&seg=' + id}#prospects" class="${segF === id ? 'on' : ''}"><b>${segCompte(v)}</b><span>${l}${segF === id ? ' · afficher tout' : ''}</span></a>`).join('')}<a href="?j=${nbJours}${segF === 'rdv' ? '' : '&seg=rdv'}#prospects" class="${segF === 'rdv' ? 'on' : ''}"><b>${reserves.length}</b><span>rendez-vous réservés (${nGratuit} gratuit${nGratuit > 1 ? 's' : ''}, ${nPayant} payant${nPayant > 1 ? 's' : ''})${segF === 'rdv' ? ' · afficher tout' : ''}</span></a></div>
-${brevoErr ? `<p class="note" style="color:#FB923C">${esc(brevoErr)}</p>` : ''}${prospects.length ? `<table><tr><th>Date</th><th>Nom</th><th>Téléphone</th><th>E-mail</th><th>Profil</th>${segF === 'rdv' ? '<th>Rendez-vous</th>' : ''}<th>Choix</th><th>Dernière étape</th></tr>${lignesP}</table>` : '<p class="vide">Aucun prospect pour le moment.</p>'}</div>
+${brevoErr ? `<p class="note" style="color:#FB923C">${esc(brevoErr)}</p>` : ''}${affiches.length ? lignesP : '<p class="vide">Aucun prospect pour le moment.</p>'}</div>
 <details class="card"><summary>Remettre les statistiques à zéro</summary>
 <form method="post" action="/api/suivi" style="margin-top:12px">
 <p class="note">Efface tous les compteurs et les questions à l'assistant. Définitif. Les e-mails indiqués sont aussi supprimés de Brevo.</p>
