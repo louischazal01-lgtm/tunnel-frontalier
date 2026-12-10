@@ -112,8 +112,22 @@ export default async function handler(req, res) {
   const fiche = url.searchParams.get('p');
   if (fiche) { await afficherFiche(res, String(fiche).trim().toLowerCase().slice(0, 200), url.searchParams.get('j') || '30'); return; }
   const nbJours = [1, 7, 30, 90].includes(+url.searchParams.get('j')) ? +url.searchParams.get('j') : 7;
+  // Plage libre (calendrier) : ?du=AAAA-MM-JJ&au=AAAA-MM-JJ, sinon les raccourcis 1 / 7 / 30 / 90 jours
+  const okDate = x => /^\d{4}-\d{2}-\d{2}$/.test(x || '') && !isNaN(Date.parse(x + 'T12:00:00Z'));
+  let du = url.searchParams.get('du'), au = url.searchParams.get('au');
+  if (okDate(du) && !okDate(au)) au = du;
+  if (okDate(au) && !okDate(du)) du = au;
+  const plage = okDate(du) && okDate(au);
+  if (plage && du > au) [du, au] = [au, du];
   const jours = [];
-  for (let n = 0; n < nbJours; n++) jours.push(jour(new Date(Date.now() - n * 864e5)));
+  if (plage) {
+    for (let t = Date.parse(au + 'T12:00:00Z'); t >= Date.parse(du + 'T12:00:00Z') && jours.length < 400; t -= 864e5) jours.push(new Date(t).toISOString().slice(0, 10));
+  } else {
+    for (let n = 0; n < nbJours; n++) jours.push(jour(new Date(Date.now() - n * 864e5)));
+  }
+  const P = plage ? `du=${du}&au=${au}` : `j=${nbJours}`;
+  const fr = x => x.split('-').reverse().join('/');
+  const libPeriode = plage ? (du === au ? 'le ' + fr(du) : 'du ' + fr(du) + ' au ' + fr(au)) : '';
 
   // ---------- Données anonymes (Redis) ----------
   const uniques = ['visite:tunnel', 'visite:offre', 'fin', 'fin:chaud', 'fin:tiede', 'fin:froid', 'rdv_pris',
@@ -195,6 +209,7 @@ export default async function handler(req, res) {
     prospects = res.contacts.filter(c => dI(c) >= DEBUT).sort((a, b) => dI(b).localeCompare(dI(a)));
     if (!res.brevoOk) brevoErr = 'Brevo ne répond pas en ce moment : liste reconstituée à partir de la dernière copie et des réponses enregistrées par le tunnel. Rien n\'est perdu.';
   } catch (e) { brevoErr = 'Liste des prospects indisponible.'; }
+  if (plage) { const dans = c => { try { const j = jour(new Date(c.dateInteret || c.createdAt)); return j >= du && j <= au; } catch { return false; } }; prospects = prospects.filter(dans); }
   const A = c => c.attributes || {};
   // Filtre par profil (cases chauds / tièdes / froids cliquables)
   const SEGS = { chaud: 'Chaud', tiede: 'Tiède', froid: 'Froid' };
@@ -218,7 +233,7 @@ export default async function handler(req, res) {
     const rdvCell = segF === 'rdv' ? `<td>${typeRdv(c) === 'gratuit' ? '<span class="seg tiede">Gratuit</span>' : '<span class="seg chaud">Payant 50 €</span>'}${dateRdv(c) ? ' ' + esc(dateRdv(c)) : ''}</td>` : '';
     const revenu = c.dateInteret && c.createdAt && c.dateInteret.slice(0, 10) !== c.createdAt.slice(0, 10) ? ' <span title="Déjà venu le ' + esc(c.createdAt.slice(0, 10)) + '" style="color:var(--m)">(revenu)</span>' : '';
     const heure = (() => { try { return new Date(c.dateInteret || c.createdAt).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } })();
-    return `<tr><td>${esc(heure)}${revenu}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=${nbJours}">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td>${rdvCell}<td>${esc(a.RDV_CHOIX || '')}</td><td>${esc(a.ETAPE || '')}</td></tr>`;
+    return `<tr><td>${esc(heure)}${revenu}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=${plage ? 30 : nbJours}">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td>${rdvCell}<td>${esc(a.RDV_CHOIX || '')}</td><td>${esc(a.ETAPE || '')}</td></tr>`;
   };
   // Accordéon : un bloc par jour (heure de Paris), le plus récent ouvert
   const jourDe = c => { try { return jour(new Date(c.dateInteret || c.createdAt)); } catch { return ''; } };
@@ -233,7 +248,9 @@ export default async function handler(req, res) {
   }).join('');
   const segCompte = s => prospects.filter(c => A(c).SEGMENT === s).length;
 
-  const periode = [1, 7, 30, 90].map(n => `<a href="?j=${n}" class="${n === nbJours ? 'on' : ''}">${n === 1 ? "Aujourd'hui" : n + ' jours'}</a>`).join('');
+  const auj = jour();
+  const periode = [1, 7, 30, 90].map(n => `<a href="?j=${n}" class="${!plage && n === nbJours ? 'on' : ''}">${n === 1 ? "Aujourd'hui" : n + ' jours'}</a>`).join('')
+    + `<form method="get" class="cal${plage ? ' on' : ''}"><label>Du <input type="date" name="du" value="${plage ? du : jours[jours.length - 1]}" max="${auj}"></label><label>au <input type="date" name="au" value="${plage ? au : auj}" max="${auj}"></label><button>Afficher</button></form>`;
   const alerte = !redisOk ? `<div class="alerte">Le suivi anonyme n'est pas encore branché : connecte Upstash Redis au projet dans Vercel (Storage), puis redéploie. Les prospects ci-dessous fonctionnent déjà.</div>` : erreur ? `<div class="alerte">${esc(erreur)}</div>` : '';
 
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Suivi · Swiss Propulsion</title>
@@ -242,7 +259,7 @@ export default async function handler(req, res) {
 :root{--bg:#131110;--s:#1B1918;--s2:#23201F;--bd:#2E2A28;--or:#F26C0D;--t:#F0EDEA;--m:#9A8F87}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
 .w{max-width:1100px;margin:0 auto;padding:28px 18px 60px}h1{font-size:24px;margin:0}h1 span{color:var(--or)}h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--or);margin:0 0 14px}h3{font-size:15px;margin:0 0 12px}
-.sub{color:var(--m);margin:4px 0 18px}.per{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:22px}a{color:var(--or)}td a{color:var(--t);font-weight:600;text-decoration:none;border-bottom:1px solid var(--or)}td a:hover{color:var(--or)}
+.sub{color:var(--m);margin:4px 0 18px}.per{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:22px}.cal{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:6px;padding:4px 8px;border:1px solid var(--bd);border-radius:999px}.cal.on{border-color:var(--or)}.cal label{color:var(--m);font-size:13px}.cal input{background:var(--s2);color:var(--t);border:1px solid var(--bd);border-radius:8px;padding:4px 6px;color-scheme:dark}.cal button{background:var(--or);color:#fff;border:0;border-radius:999px;padding:5px 12px;cursor:pointer}a{color:var(--or)}td a{color:var(--t);font-weight:600;text-decoration:none;border-bottom:1px solid var(--or)}td a:hover{color:var(--or)}
 .per a{color:var(--m);text-decoration:none;border:1px solid var(--bd);border-radius:999px;padding:6px 13px;font-size:14px}.per a.on{background:var(--or);border-color:var(--or);color:#fff;font-weight:600}
 .k{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}.k div{background:var(--s);border:1px solid var(--bd);border-radius:14px;padding:16px}.k b{display:block;font-size:30px;color:var(--or);line-height:1.1}.k span{color:var(--m);font-size:13px}.k a.kl{display:block;background:var(--s);border:1px solid var(--bd);border-radius:14px;padding:16px;text-decoration:none}.k a.kl:hover{border-color:var(--or)}.kf a{display:block;background:var(--s);border:1px solid var(--bd);border-radius:14px;padding:16px;text-decoration:none;cursor:pointer}.kf a:hover{border-color:var(--or)}.kf a.on{border-color:var(--or);box-shadow:0 0 0 1px var(--or) inset}
 .card{background:var(--s);border:1px solid var(--bd);border-radius:14px;padding:18px;margin-bottom:16px;overflow-x:auto}.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}.g2 .card{margin:0}.g2+.card,.card+.g2{margin-top:16px}
@@ -265,7 +282,7 @@ ${alerte}
  <div><b>${U['vue:motivation'] || 0}</b><span>ont commencé le test (${pc(U['vue:motivation'] || 0, visites)} %)</span></div>
  <div><b>${U['vue:email'] || 0}</b><span>arrivés à l'e-mail (${pc(U['vue:email'] || 0, visites)} %)</span></div>
  <div><b>${U['fin'] || 0}</b><span>jusqu'au bout (${pc(U['fin'] || 0, visites)} %)</span></div>
- <a class="kl" href="?j=${nbJours}&seg=rdv#prospects"><b>${U['rdv_pris'] || 0}</b><span>créneaux réservés sur Calendly · voir</span></a>
+ <a class="kl" href="?${P}&seg=rdv#prospects"><b>${U['rdv_pris'] || 0}</b><span>créneaux réservés sur Calendly · voir</span></a>
  <div><b>${ov}</b><span>visiteurs de la page offre</span></div>
 </div>
 ${graphe ? `<div class="card"><h2>Jour par jour</h2>${graphe}</div>` : ''}
@@ -279,8 +296,8 @@ ${graphe ? `<div class="card"><h2>Jour par jour</h2>${graphe}</div>` : ''}
 <div class="g2"><div class="card"><h2>Page offre : jusqu'où ils lisent</h2>${scroll}</div><div class="card"><h2>Page offre : d'où ils arrivent</h2>${offreProfil}</div></div>
 <div class="card"><h2>Clics</h2>${clics}</div>
 <div class="card"><h2>Questions posées à l'assistant</h2>${questions}</div>
-<div class="card" id="prospects"><h2>Prospects du nouveau tunnel (${segF === 'rdv' ? affiches.length + ' avec rendez-vous réservé : ' + nGratuit + ' gratuit' + (nGratuit > 1 ? 's' : '') + ', ' + nPayant + ' payant' + (nPayant > 1 ? 's' : '') + ' sur ' + prospects.length : segF ? affiches.length + ' ' + SEGS[segF].toLowerCase() + (affiches.length > 1 ? 's' : '') + ' sur ' + prospects.length : prospects.length})</h2>
-<div class="k kf" style="margin-bottom:12px">${[['chaud', 'Chaud', 'chauds'], ['tiede', 'Tiède', 'tièdes'], ['froid', 'Froid', 'froids']].map(([id, v, l]) => `<a href="?j=${nbJours}${segF === id ? '' : '&seg=' + id}#prospects" class="${segF === id ? 'on' : ''}"><b>${segCompte(v)}</b><span>${l}${segF === id ? ' · afficher tout' : ''}</span></a>`).join('')}<a href="?j=${nbJours}${segF === 'rdv' ? '' : '&seg=rdv'}#prospects" class="${segF === 'rdv' ? 'on' : ''}"><b>${reserves.length}</b><span>rendez-vous réservés (${nGratuit} gratuit${nGratuit > 1 ? 's' : ''}, ${nPayant} payant${nPayant > 1 ? 's' : ''})${segF === 'rdv' ? ' · afficher tout' : ''}</span></a></div>
+<div class="card" id="prospects"><h2>Prospects du nouveau tunnel${plage ? " " + esc(libPeriode) : ""} (${segF === 'rdv' ? affiches.length + ' avec rendez-vous réservé : ' + nGratuit + ' gratuit' + (nGratuit > 1 ? 's' : '') + ', ' + nPayant + ' payant' + (nPayant > 1 ? 's' : '') + ' sur ' + prospects.length : segF ? affiches.length + ' ' + SEGS[segF].toLowerCase() + (affiches.length > 1 ? 's' : '') + ' sur ' + prospects.length : prospects.length})</h2>
+<div class="k kf" style="margin-bottom:12px">${[['chaud', 'Chaud', 'chauds'], ['tiede', 'Tiède', 'tièdes'], ['froid', 'Froid', 'froids']].map(([id, v, l]) => `<a href="?${P}${segF === id ? '' : '&seg=' + id}#prospects" class="${segF === id ? 'on' : ''}"><b>${segCompte(v)}</b><span>${l}${segF === id ? ' · afficher tout' : ''}</span></a>`).join('')}<a href="?${P}${segF === 'rdv' ? '' : '&seg=rdv'}#prospects" class="${segF === 'rdv' ? 'on' : ''}"><b>${reserves.length}</b><span>rendez-vous réservés (${nGratuit} gratuit${nGratuit > 1 ? 's' : ''}, ${nPayant} payant${nPayant > 1 ? 's' : ''})${segF === 'rdv' ? ' · afficher tout' : ''}</span></a></div>
 ${brevoErr ? `<p class="note" style="color:#FB923C">${esc(brevoErr)}</p>` : ''}${affiches.length ? lignesP : '<p class="vide">Aucun prospect pour le moment.</p>'}</div>
 <details class="card"><summary>Remettre les statistiques à zéro</summary>
 <form method="post" action="/api/suivi" style="margin-top:12px">
