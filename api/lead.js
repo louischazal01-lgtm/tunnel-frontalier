@@ -97,20 +97,31 @@ export default async function handler(req, res) {
   const payload = { email, attributes, updateEnabled: true };
   if (listIds.length) payload.listIds = listIds;
 
+  const envoi = body => fetch('https://api.brevo.com/v3/contacts', {
+    method: 'POST',
+    headers: { 'api-key': KEY, 'Content-Type': 'application/json', 'accept': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  let ok = false;
   try {
-    const r = await fetch('https://api.brevo.com/v3/contacts', {
-      method: 'POST',
-      headers: {
-        'api-key': KEY,
-        'Content-Type': 'application/json',
-        'accept': 'application/json'
-      },
-      body: JSON.stringify(payload)
-    });
-
-    // On ne renvoie jamais de détail interne (statut/erreur Brevo) au client
-    res.status(200).json({ ok: r.ok || r.status === 204 });
+    const r = await envoi(payload);
+    ok = r.ok || r.status === 204;
+    // Brevo en panne (5xx, 429) : on garde l'envoi de côté pour le refaire plus tard
+    if (!ok && (r.status >= 500 || r.status === 429)) throw new Error('brevo ' + r.status);
   } catch (e) {
-    res.status(200).json({ ok: false });
+    if (redisConfig()) { try { await pipeline([['RPUSH', 'brevo_retry', JSON.stringify(payload)], ['LTRIM', 'brevo_retry', -2000, -1]]); } catch {} }
   }
+  // Brevo répond : on renvoie quelques envois restés en attente pendant une panne
+  if (ok && redisConfig()) {
+    try {
+      for (let n = 0; n < 15; n++) {
+        const [x] = await pipeline([['LPOP', 'brevo_retry']]);
+        if (!x) break;
+        const r2 = await envoi(JSON.parse(x)).catch(() => null);
+        if (!r2 || !(r2.ok || r2.status === 204)) { if (!r2 || r2.status >= 500 || r2.status === 429) { await pipeline([['LPUSH', 'brevo_retry', x]]); break; } }
+      }
+    } catch {}
+  }
+  // On ne renvoie jamais de détail interne (statut/erreur Brevo) au client
+  res.status(200).json({ ok });
 }

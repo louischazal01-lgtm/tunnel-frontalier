@@ -3,6 +3,7 @@
 // Données anonymes : Upstash Redis (voir /api/t). Prospects : Brevo, depuis la date de lancement.
 import crypto from 'node:crypto';
 import { pipeline, jour, redisConfig } from '../lib/redis.js';
+import { prospects as prospectsListe } from '../lib/leads.js';
 
 const DEBUT = process.env.SUIVI_DEBUT || '2026-12-04';
 
@@ -183,19 +184,11 @@ export default async function handler(req, res) {
 
   // ---------- Prospects du nouveau tunnel (Brevo) ----------
   let prospects = [], brevoErr = '';
-  const KEY = process.env.BREVO_API_KEY, LIST = parseInt(process.env.BREVO_LIST_ID || '0', 10);
-  if (KEY && LIST) {
-    try {
-      for (let off = 0; off < 5000; off += 500) {
-        const r = await fetch(`https://api.brevo.com/v3/contacts/lists/${LIST}/contacts?limit=500&offset=${off}&modifiedSince=${DEBUT}T00:00:00Z`, { headers: { 'api-key': KEY, accept: 'application/json' } });
-        if (!r.ok) break;
-        const b = (await r.json()).contacts || [];
-        prospects.push(...b);
-        if (b.length < 500) break;
-      }
-      prospects = prospects.filter(c => (c.createdAt || '') >= DEBUT).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-    } catch (e) { brevoErr = 'Brevo ne répond pas.'; }
-  }
+  try {
+    const res = await prospectsListe();
+    prospects = res.contacts.filter(c => (c.createdAt || '') >= DEBUT).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    if (!res.brevoOk) brevoErr = 'Brevo ne répond pas en ce moment : liste reconstituée à partir de la dernière copie et des réponses enregistrées par le tunnel. Rien n\'est perdu.';
+  } catch (e) { brevoErr = 'Liste des prospects indisponible.'; }
   const A = c => c.attributes || {};
   // Filtre par profil (cases chauds / tièdes / froids cliquables)
   const SEGS = { chaud: 'Chaud', tiede: 'Tiède', froid: 'Froid' };
@@ -268,7 +261,7 @@ ${graphe ? `<div class="card"><h2>Jour par jour</h2>${graphe}</div>` : ''}
 <div class="card"><h2>Questions posées à l'assistant</h2>${questions}</div>
 <div class="card" id="prospects"><h2>Prospects du nouveau tunnel (${segF === 'rdv' ? affiches.length + ' avec rendez-vous réservé : ' + nGratuit + ' gratuit' + (nGratuit > 1 ? 's' : '') + ', ' + nPayant + ' payant' + (nPayant > 1 ? 's' : '') + ' sur ' + prospects.length : segF ? affiches.length + ' ' + SEGS[segF].toLowerCase() + (affiches.length > 1 ? 's' : '') + ' sur ' + prospects.length : prospects.length})</h2>
 <div class="k kf" style="margin-bottom:12px">${[['chaud', 'Chaud', 'chauds'], ['tiede', 'Tiède', 'tièdes'], ['froid', 'Froid', 'froids']].map(([id, v, l]) => `<a href="?j=${nbJours}${segF === id ? '' : '&seg=' + id}#prospects" class="${segF === id ? 'on' : ''}"><b>${segCompte(v)}</b><span>${l}${segF === id ? ' · afficher tout' : ''}</span></a>`).join('')}<a href="?j=${nbJours}${segF === 'rdv' ? '' : '&seg=rdv'}#prospects" class="${segF === 'rdv' ? 'on' : ''}"><b>${reserves.length}</b><span>rendez-vous réservés (${nGratuit} gratuit${nGratuit > 1 ? 's' : ''}, ${nPayant} payant${nPayant > 1 ? 's' : ''})${segF === 'rdv' ? ' · afficher tout' : ''}</span></a></div>
-${brevoErr ? `<p class="vide">${esc(brevoErr)}</p>` : prospects.length ? `<table><tr><th>Date</th><th>Nom</th><th>Téléphone</th><th>E-mail</th><th>Profil</th>${segF === 'rdv' ? '<th>Rendez-vous</th>' : ''}<th>Choix</th><th>Dernière étape</th></tr>${lignesP}</table>` : '<p class="vide">Aucun prospect pour le moment.</p>'}</div>
+${brevoErr ? `<p class="note" style="color:#FB923C">${esc(brevoErr)}</p>` : ''}${prospects.length ? `<table><tr><th>Date</th><th>Nom</th><th>Téléphone</th><th>E-mail</th><th>Profil</th>${segF === 'rdv' ? '<th>Rendez-vous</th>' : ''}<th>Choix</th><th>Dernière étape</th></tr>${lignesP}</table>` : '<p class="vide">Aucun prospect pour le moment.</p>'}</div>
 <details class="card"><summary>Remettre les statistiques à zéro</summary>
 <form method="post" action="/api/suivi" style="margin-top:12px">
 <p class="note">Efface tous les compteurs et les questions à l'assistant. Définitif. Les e-mails indiqués sont aussi supprimés de Brevo.</p>

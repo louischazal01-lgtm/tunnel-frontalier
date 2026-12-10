@@ -3,6 +3,7 @@
 // État CRM (colonne, notes, dates de relance, historique) : Redis, clé crm:<email>.
 // Accès : CRM_USER / CRM_PASS, sinon les identifiants du suivi (STATS_USER / STATS_PASS).
 import crypto from 'node:crypto';
+import { prospects as prospectsListe } from '../lib/leads.js';
 import { pipeline, redisConfig } from '../lib/redis.js';
 
 export const COLONNES = [
@@ -81,7 +82,7 @@ const REP_LIB = {
 
 async function donnees() {
   const [brevo, manuels] = await Promise.all([
-    contactsBrevo().catch(() => []),
+    prospectsListe().then(r => r.contacts).catch(() => []),
     redisConfig() ? pipeline([['SMEMBERS', 'crm:manuels']]).then(r => r[0] || []).catch(() => []) : []
   ]);
   const parMail = new Map();
