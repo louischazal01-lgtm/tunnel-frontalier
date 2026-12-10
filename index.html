@@ -440,8 +440,8 @@ function render(){
         <input type="text" id="f_nom" autocomplete="name" placeholder="Marc Dubois" value="${esc(D.nom||'')}">
       </div>
       <div class="field">
-        <label for="f_tel">Votre numéro de téléphone</label>
-        <div class="sub">${segment()==='chaud'?"Obligatoire : c'est par téléphone que se fait l'appel gratuit.":"Facultatif. Utile uniquement si vous souhaitez qu'on se parle."}</div>
+        <label for="f_tel">Votre numéro de téléphone${segment()!=='froid'?' <span class="req">*</span>':''}</label>
+        <div class="sub">${segment()!=='froid'?"Pour que nous puissions vous rappeler au sujet de votre projet. Aucun démarchage.":"Facultatif. Pour que nous puissions vous rappeler au sujet de votre projet. Aucun démarchage."}</div>
         <input type="tel" id="f_tel" inputmode="tel" autocomplete="tel" placeholder="06 12 34 56 78" value="${esc(D.tel||'')}">
       </div>
       <label class="check"><input type="checkbox" id="c_cgu" ${D.cgu?'checked':''}><span>J'accepte la <a href="/confidentialite" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">politique de confidentialité</a>. <span class="req">*</span></span></label>
@@ -606,7 +606,7 @@ function bind(S){
       if(n.length<2){err.textContent="Votre prénom, au minimum.";return}
       if(!main.querySelector('#c_cgu').checked){err.textContent="Il faut accepter la politique de confidentialité.";return}
       const t=main.querySelector('#f_tel').value.trim();
-      if(segment()==='chaud' && t.replace(/\D/g,'').length<8){err.textContent="Il manque votre numéro de téléphone pour l'appel gratuit.";return}
+      if(segment()!=='froid' && t.replace(/\D/g,'').length<8){err.textContent="Il manque votre numéro de téléphone pour qu'on puisse vous rappeler.";return}
       D.nom=n; D.tel=t; D.cgu=true;
       D.news=main.querySelector('#c_news').checked;
     }
