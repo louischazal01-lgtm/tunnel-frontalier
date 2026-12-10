@@ -10,6 +10,7 @@ export const COLONNES = [
   ['a_traiter', 'Leads à traiter'],
   ['contacte', 'Contactés'],
   ['preq', 'Appel pré-qualif booké'],
+  ['r2', 'R2 (rendez-vous 2)'],
   ['closing', 'Appel closing booké'],
   ['no_show', 'No show'],
   ['relance', 'Relance'],
