@@ -186,7 +186,8 @@ export default async function handler(req, res) {
   let prospects = [], brevoErr = '';
   try {
     const res = await prospectsListe();
-    prospects = res.contacts.filter(c => (c.createdAt || '') >= DEBUT).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    const dI = c => c.dateInteret || c.createdAt || '';
+    prospects = res.contacts.filter(c => dI(c) >= DEBUT).sort((a, b) => dI(b).localeCompare(dI(a)));
     if (!res.brevoOk) brevoErr = 'Brevo ne répond pas en ce moment : liste reconstituée à partir de la dernière copie et des réponses enregistrées par le tunnel. Rien n\'est perdu.';
   } catch (e) { brevoErr = 'Liste des prospects indisponible.'; }
   const A = c => c.attributes || {};
@@ -210,7 +211,7 @@ export default async function handler(req, res) {
   const lignesP = affiches.slice(0, 200).map(c => {
     const a = A(c), seg = a.SEGMENT || '';
     const rdvCell = segF === 'rdv' ? `<td>${typeRdv(c) === 'gratuit' ? '<span class="seg tiede">Gratuit</span>' : '<span class="seg chaud">Payant 50 €</span>'}${dateRdv(c) ? ' ' + esc(dateRdv(c)) : ''}</td>` : '';
-    return `<tr><td>${esc((c.createdAt || '').slice(0, 10))}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=${nbJours}">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td>${rdvCell}<td>${esc(a.RDV_CHOIX || '')}</td><td>${esc(a.ETAPE || '')}</td></tr>`;
+    return `<tr><td>${esc((c.dateInteret || c.createdAt || '').slice(0, 10))}${c.dateInteret && c.createdAt && c.dateInteret.slice(0, 10) !== c.createdAt.slice(0, 10) ? ' <span title="Déjà venu le ' + esc(c.createdAt.slice(0, 10)) + '" style="color:var(--m)">(revenu)</span>' : ''}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=${nbJours}">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td>${rdvCell}<td>${esc(a.RDV_CHOIX || '')}</td><td>${esc(a.ETAPE || '')}</td></tr>`;
   }).join('');
   const segCompte = s => prospects.filter(c => A(c).SEGMENT === s).length;
 
