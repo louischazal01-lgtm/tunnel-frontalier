@@ -101,6 +101,9 @@ h2 .req{color:var(--muted);font-weight:400}
 }
 .field input::placeholder{color:#6E645D}
 .field input:focus{outline:none;border-color:var(--gold)}
+.tel-row{display:flex;gap:8px}.tel-row input{flex:1;min-width:0}
+.tel-row select{flex:0 0 auto;background:var(--surface);border:1px solid var(--border);color:#fff;font:inherit;font-size:16.5px;padding:0 14px 0 18px;border-radius:999px;cursor:pointer}
+.tel-row select:focus{outline:none;border-color:var(--gold)}
 .check{display:flex;gap:14px;align-items:flex-start;margin-bottom:16px;cursor:pointer;font-size:16px;line-height:1.35}
 .check input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--gold);border-radius:4px}
 .check em{color:var(--muted);font-style:normal}
@@ -296,6 +299,23 @@ SP('visite','tunnel');
 addEventListener('pagehide',()=>{ if(!fini && vueId) SP('quitte',vueId,'',Date.now()-vueT); });
 addEventListener('message',e=>{ if(e.data && e.data.event==='calendly.event_scheduled') SP('rdv_pris',segment()); });
 
+// Téléphone avec indicatif pays
+const INDICATIFS=[['33','🇫🇷','France'],['41','🇨🇭','Suisse'],['32','🇧🇪','Belgique'],['352','🇱🇺','Luxembourg'],['49','🇩🇪','Allemagne'],['39','🇮🇹','Italie'],['34','🇪🇸','Espagne'],['44','🇬🇧','Royaume-Uni'],['212','🇲🇦','Maroc'],['213','🇩🇿','Algérie'],['216','🇹🇳','Tunisie'],['1','🇨🇦','Canada']];
+function telField(){
+  const ind=D.ind||'33';
+  return `<div class="tel-row"><select id="f_ind" aria-label="Indicatif du pays">${INDICATIFS.map(([c,f,n])=>`<option value="${c}" ${c===ind?'selected':''} title="${n}">${f} +${c}</option>`).join('')}</select><input type="tel" id="f_tel" inputmode="tel" autocomplete="tel-national" placeholder="6 12 34 56 78" value="${esc(D.telLocal||'')}"></div>`;
+}
+// Renvoie le numéro complet (+33 6…) et le nombre de chiffres saisis ; un numéro tapé avec + est gardé tel quel
+function lireTel(){
+  const ind=main.querySelector('#f_ind')?main.querySelector('#f_ind').value:'33';
+  const brut=main.querySelector('#f_tel').value.trim();
+  D.ind=ind; D.telLocal=brut;
+  const ch=brut.replace(/\D/g,'');
+  if(!ch) return {tel:'',n:0};
+  if(brut.startsWith('+')||brut.startsWith('00')) return {tel:'+'+ch.replace(/^00/,''),n:ch.length};
+  return {tel:'+'+ind+' '+brut.replace(/^0+/,''),n:ch.replace(/^0+/,'').length};
+}
+
 function segment(){
   // Froid : se renseigne, pas de date, ou veut seulement des infos -> ressources par e-mail, pas d'appel
   if(D.recherche==='infos' || D.echeance==='pas_date' || D.motivation==='curiosite') return 'froid';
@@ -442,7 +462,7 @@ function render(){
       <div class="field">
         <label for="f_tel">Votre numéro de téléphone${segment()!=='froid'?' <span class="req">*</span>':''}</label>
         <div class="sub">${segment()!=='froid'?"Pour que nous puissions vous rappeler au sujet de votre projet. Aucun démarchage.":"Facultatif. Pour que nous puissions vous rappeler au sujet de votre projet. Aucun démarchage."}</div>
-        <input type="tel" id="f_tel" inputmode="tel" autocomplete="tel" placeholder="06 12 34 56 78" value="${esc(D.tel||'')}">
+        ${telField()}
       </div>
       <label class="check"><input type="checkbox" id="c_cgu" ${D.cgu?'checked':''}><span>J'accepte la <a href="/confidentialite" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">politique de confidentialité</a>. <span class="req">*</span></span></label>
       <label class="check"><input type="checkbox" id="c_news" ${D.news?'checked':''}><span>Je souhaite recevoir la newsletter sur le travail frontalier. <em>(facultatif)</em></span></label>
@@ -456,7 +476,7 @@ function render(){
     html=`<div class="step">
       <h2>${esc(S.q)} <span class="req">*</span></h2>
       <p class="help">C'est par téléphone que se fait l'appel découverte. On vous rappelle sous 24 heures ouvrées.</p>
-      <div class="field"><input type="tel" id="f_tel" inputmode="tel" autocomplete="tel" placeholder="06 12 34 56 78" value="${esc(D.tel||'')}"></div>
+      <div class="field">${telField()}</div>
       <p class="err" id="err"></p>
       <button class="btn" data-submit>Valider →</button>
     </div>`;
@@ -605,15 +625,16 @@ function bind(S){
       const n=main.querySelector('#f_nom').value.trim();
       if(n.length<2){err.textContent="Votre prénom, au minimum.";return}
       if(!main.querySelector('#c_cgu').checked){err.textContent="Il faut accepter la politique de confidentialité.";return}
-      const t=main.querySelector('#f_tel').value.trim();
-      if(segment()!=='froid' && t.replace(/\D/g,'').length<8){err.textContent="Il manque votre numéro de téléphone pour qu'on puisse vous rappeler.";return}
-      D.nom=n; D.tel=t; D.cgu=true;
+      const T=lireTel();
+      if(segment()!=='froid' && T.n<7){err.textContent="Il manque votre numéro de téléphone pour qu'on puisse vous rappeler.";return}
+      if(T.n && T.n<7){err.textContent="Ce numéro semble incomplet.";return}
+      D.nom=n; D.tel=T.tel; D.cgu=true;
       D.news=main.querySelector('#c_news').checked;
     }
     if(S.kind==='phone'){
-      const t=main.querySelector('#f_tel').value.trim();
-      if(t.replace(/\D/g,'').length<8){err.textContent="Il manque votre numéro de téléphone pour qu'on vous rappelle.";return}
-      D.tel=t;
+      const T=lireTel();
+      if(T.n<7){err.textContent="Il manque votre numéro de téléphone pour qu'on vous rappelle.";return}
+      D.tel=T.tel;
       SP('rep',S.id,'ok',Date.now()-vueT);
       push(S.id);
       i=STEPS.findIndex(s=>s.id==='fin');render();
