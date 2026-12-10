@@ -11,6 +11,7 @@ export const COLONNES = [
   ['contacte', 'Contactés'],
   ['preq', 'Appel pré-qualif booké'],
   ['closing', 'Appel closing booké'],
+  ['no_show', 'No show'],
   ['relance', 'Relance'],
   ['non_qualifie', 'Non qualifiés'],
   ['injoignable', 'Injoignables'],
