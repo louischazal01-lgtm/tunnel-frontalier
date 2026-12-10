@@ -92,6 +92,19 @@ async function donnees() {
     parMail.set(e, { email: e, cree: c.createdAt, attr: c.attributes || {}, brevo: true });
   }
   for (const e of manuels) if (!parMail.has(e)) parMail.set(e, { email: e, cree: null, attr: {}, brevo: false });
+  // Fiches déjà triées dans le CRM (crm:<email>) : toujours affichées, même si Brevo ne les renvoie pas (panne)
+  if (redisConfig()) {
+    try {
+      let curseur = '0', tours = 0;
+      do {
+        const [rep] = await pipeline([['SCAN', curseur, 'MATCH', 'crm:*@*', 'COUNT', '500']]);
+        if (!rep) break;
+        curseur = String(rep[0]);
+        for (const k of rep[1] || []) { const e = k.slice(4).toLowerCase(); if (!parMail.has(e)) parMail.set(e, { email: e, cree: null, attr: {}, brevo: true, horsBrevo: true }); }
+        tours++;
+      } while (curseur !== '0' && tours < 40);
+    } catch {}
+  }
 
   const mails = [...parMail.keys()];
   if (redisConfig() && mails.length) {
@@ -105,6 +118,8 @@ async function donnees() {
       p.col = COLS.has(s.col) ? s.col : (p.attr.RDV_RESERVE ? 'preq' : 'a_traiter');
       for (const k of CHAMPS_TEXTE) if (s[k]) p[k] = s[k];
       if (s.cree && !p.cree) p.cree = new Date(+s.cree).toISOString();
+      if (!p.cree && p.horsBrevo && s.maj) p.cree = new Date(+s.maj).toISOString();
+      if (p.horsBrevo && p.cree && String(p.cree).slice(0, 10) < (process.env.CRM_DEBUT || '2026-12-07')) p.cree = (process.env.CRM_DEBUT || '2026-12-07') + 'T00:00:00.000Z';
       if (s.source) p.source = s.source;
       p.maj = s.maj ? +s.maj : null;
       try { p.hist = s.hist ? JSON.parse(s.hist) : []; } catch { p.hist = []; }
