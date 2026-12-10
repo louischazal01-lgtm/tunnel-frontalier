@@ -108,12 +108,15 @@ async function donnees() {
 
   const mails = [...parMail.keys()];
   if (redisConfig() && mails.length) {
-    const r = await pipeline([...mails.map(e => ['HGETALL', 'crm:' + e]), ...mails.map(e => ['HGET', 'lead:' + e, 'debut'])]).catch(() => []);
+    const r = await pipeline([...mails.map(e => ['HGETALL', 'crm:' + e]), ...mails.map(e => ['HGET', 'lead:' + e, 'debut']), ...mails.map(e => ['HGETALL', 'rdv:' + e])]).catch(() => []);
     mails.forEach((e, i) => {
       const s = objet(r[i]);
       const p = parMail.get(e);
       // Date d'intérêt = dernier passage dans le questionnaire si on l'a, sinon création du contact
       const deb = +r[mails.length + i];
+      // Rendez-vous Calendly : date et heure du rendez-vous (webhook), type gratuit / payant
+      const rv = objet(r[2 * mails.length + i]);
+      if (rv && (rv.debut || rv.t)) p.rdv = { debut: rv.debut || '', type: rv.type || '', reserve: rv.t ? +rv.t : null };
       if (deb) p.cree = new Date(deb).toISOString();
       p.col = COLS.has(s.col) ? s.col : (p.attr.RDV_RESERVE ? 'preq' : 'a_traiter');
       for (const k of CHAMPS_TEXTE) if (s[k]) p[k] = s[k];
@@ -331,12 +334,13 @@ a{color:#FB923C}.vide{color:#666;font-size:12px;text-align:center;padding:10px}
 <div class="board" id="b"><p class="vide">Chargement...</p></div>
 <div class="fond" id="f"><div class="fiche" id="fi"></div></div>
 <script nonce="${nonce}">
-const LIB={MOTIVATION:'Où en est son projet',POSTE:'Poste',SITUATION:'Situation',DISTANCE:'Distance de la frontière',ECHEANCE:'Quand partir',SEGMENT:'Segment',SOURCE:'Source',RDV_CHOIX:'Choix au rendez-vous',ETAPE:'Dernière étape du test',TELEPHONE:'Téléphone',CLIC_RDV:'Clic sur réserver',RDV_RESERVE:'Rendez-vous Calendly réservé',NEWSLETTER_OPTIN:'Newsletter'};
+const LIB={MOTIVATION:'Où en est son projet',POSTE:'Poste',SITUATION:'Situation',DISTANCE:'Distance de la frontière',ECHEANCE:'Quand partir',SEGMENT:'Segment',SOURCE:'Source',RDV_CHOIX:'Choix au rendez-vous',ETAPE:'Dernière étape du test',TELEPHONE:'Téléphone',CLIC_RDV:'Clic sur réserver',RDV_RESERVE:'Rendez-vous Calendly réservé le',NEWSLETTER_OPTIN:'Newsletter'};
 let COLS=[],P=[],cur=null,ROLE='',CLOSER=null;
 const $=s=>document.querySelector(s);
 const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a)){if(x==='class')e.className=v;else if(x.startsWith('on'))e.addEventListener(x.slice(2),v);else e.setAttribute(x,v)}for(const c of k.flat())if(c!=null)e.append(c.nodeType?c:document.createTextNode(String(c)));return e};
 const aujourd=()=>new Date().toISOString().slice(0,10);
 const fd=s=>s?new Date(s).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}):'';
+const fdh=s=>{if(!s)return'';const d=new Date(s);return d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',timeZone:'Europe/Paris'})+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'})};
 const nomDe=p=>p.nom||[p.attr.PRENOM,p.attr.NOM].filter(Boolean).join(' ')||p.email;
 const aRelancer=p=>p.d_next&&p.d_next<=aujourd()&&!['close','perdu','non_qualifie'].includes(p.col);
 async function charger(){const r=await fetch('/api/crm${Q}&data=1',{cache:'no-store'});if(!r.ok){$('#b').textContent='Erreur de chargement.';return}const j=await r.json();COLS=j.colonnes;P=j.prospects;ROLE=j.role;CLOSER=j.closer;$('#acc').style.display=ROLE==='admin'?'':'none';dessiner()}
@@ -351,7 +355,7 @@ function dessiner(){const q=$('#q').value.trim().toLowerCase();const b=$('#b');b
   for(const p of liste){const a=p.attr,seg=String(a.SEGMENT||'').toLowerCase();
    const k=el('div',{class:'card',draggable:'true',ondragstart:e=>e.dataTransfer.setData('text/plain',p.email),onclick:()=>ouvrir(p)},
     el('div',{class:'n'},nomDe(p)),el('div',{class:'m'},'Intérêt le '+(fd(p.cree)||'?')+(a.SOURCE||p.source?' · '+(a.SOURCE||p.source):'')),
-    el('div',{},seg?el('span',{class:'tag t-'+(seg.startsWith('chaud')?'chaud':seg.startsWith('ti')?'tiede':'froid')},a.SEGMENT):null,a.RDV_RESERVE?el('span',{class:'tag'},'RDV '+fd(a.RDV_RESERVE)):null,aRelancer(p)?el('span',{class:'tag t-rel'},'À relancer'):p.d_next?el('span',{class:'tag'},'Relance '+fd(p.d_next)):null));
+    el('div',{},seg?el('span',{class:'tag t-'+(seg.startsWith('chaud')?'chaud':seg.startsWith('ti')?'tiede':'froid')},a.SEGMENT):null,(p.rdv&&p.rdv.debut)?el('span',{class:'tag'},'RDV '+fdh(p.rdv.debut)+(p.rdv.type==='gratuit'?' · gratuit':p.rdv.type==='payant'?' · 50 €':'')):a.RDV_RESERVE?el('span',{class:'tag',title:'Date à laquelle le rendez-vous a été réservé'},'Réservé le '+fd(a.RDV_RESERVE)):null,aRelancer(p)?el('span',{class:'tag t-rel'},'À relancer'):p.d_next?el('span',{class:'tag'},'Relance '+fd(p.d_next)):null));
    l.append(k)}
   b.append(c)}}
 let filtreRel=false;
@@ -362,6 +366,7 @@ function ouvrir(p){cur=p;const a=p.attr,fi=$('#fi');fi.textContent='';
  const tel=a.TELEPHONE||p.tel||'';
  fi.append(el('h3',{},nomDe(p)),el('div',{class:'m'},p.email,tel?' · ':'',tel?el('a',{href:'tel:'+tel.replace(/\\s/g,'')},tel):null),
   el('div',{class:'m',style:'margin-top:4px'},'Intérêt manifesté le '+(fd(p.cree)||'?')+' · ',el('a',{href:'/api/suivi?p='+encodeURIComponent(p.email),target:'_blank',rel:'noopener'},'Parcours détaillé')),
+  (p.rdv&&p.rdv.debut)?el('div',{class:'m',style:'margin-top:4px;color:#FB923C'},'Rendez-vous Calendly le '+fdh(p.rdv.debut)+' (heure de Paris)'+(p.rdv.type==='gratuit'?', appel gratuit':p.rdv.type==='payant'?', consultation 50 €':'')):(a.RDV_RESERVE?el('div',{class:'m',style:'margin-top:4px'},'Rendez-vous réservé sur Calendly le '+fd(a.RDV_RESERVE)+' (date et heure du rendez-vous : voir Calendly)'):null),
   el('div',{class:'g'},el('label',{class:'w'},'Colonne',sel),champ('Premier message','d_msg','date',p.d_msg),champ('Relance 1','d_r1','date',p.d_r1),champ('Relance 2','d_r2','date',p.d_r2),champ('Prochaine relance (alerte)','d_next','date',p.d_next),
    p.brevo?null:champ('Nom','nom','text',p.nom),p.brevo?null:champ('Téléphone','tel','text',p.tel),champ('Montant closé (€)','montant','text',p.montant),champ('Notes','notes','textarea',p.notes,true)),
   Object.keys(a).length||p.rep?el('div',{},el('div',{class:'m',style:'margin-top:14px'},'Réponses au questionnaire'),tb):'',
