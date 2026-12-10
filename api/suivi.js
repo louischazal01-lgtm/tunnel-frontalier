@@ -78,7 +78,12 @@ export default async function handler(req, res) {
     let b = req.body;
     if (typeof b === 'string') b = Object.fromEntries(new URLSearchParams(b));
     b = b || {};
-    if (String(b.confirmer || '').trim() !== 'EFFACER') { res.status(400).send('Tape EFFACER pour confirmer.'); return; }
+    const PHRASE = 'je veux effacer toutes les statistiques du suivi';
+    const norm = x => String(x || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (norm(b.confirmer) !== PHRASE || String(b.motdepasse || '') !== String(process.env.STATS_PASS || '')) {
+      res.status(400).send(`<!doctype html><meta charset="utf-8"><body style="font-family:system-ui;background:#0E0E10;color:#eee;padding:24px"><h2>Rien n'a été effacé</h2><p>La phrase ou le mot de passe ne correspond pas.</p><p><a style="color:#FB923C" href="/api/suivi?j=30">Retour au suivi</a></p></body>`);
+      return;
+    }
     const lignes = [];
     if (redisConfig()) {
       try {
@@ -281,7 +286,9 @@ ${brevoErr ? `<p class="note" style="color:#FB923C">${esc(brevoErr)}</p>` : ''}$
 <form method="post" action="/api/suivi" style="margin-top:12px">
 <p class="note">Efface tous les compteurs et les questions à l'assistant. Définitif. Les e-mails indiqués sont aussi supprimés de Brevo.</p>
 <p><input name="supprimer" placeholder="e-mails à supprimer de Brevo (facultatif)" style="width:100%;padding:8px;background:#1A1A1E;color:#eee;border:1px solid #333;border-radius:8px"></p>
-<p><input name="confirmer" placeholder="Tape EFFACER" autocomplete="off" style="width:100%;padding:8px;background:#1A1A1E;color:#eee;border:1px solid #333;border-radius:8px"></p>
+<p class="note">Pour confirmer, recopie exactement la phrase : <b>Je veux effacer toutes les statistiques du suivi</b></p>
+<p><input name="confirmer" placeholder="Phrase de confirmation" autocomplete="off" style="width:100%;padding:8px;background:#1A1A1E;color:#eee;border:1px solid #333;border-radius:8px"></p>
+<p><input name="motdepasse" type="password" placeholder="Mot de passe du suivi" autocomplete="off" style="width:100%;padding:8px;background:#1A1A1E;color:#eee;border:1px solid #333;border-radius:8px"></p>
 <button style="padding:8px 14px;background:#8A3F0B;color:#fff;border:0;border-radius:8px">Remettre à zéro</button>
 </form></details>
 <p class="note">Actualise la page pour mettre à jour. Pas de cookie, pas d'adresse IP. Clique sur un nom pour voir ses réponses et son parcours (enregistré depuis le 8/12).</p>
