@@ -54,7 +54,11 @@ export default async function handler(req, res) {
       method: 'POST',
       headers: { 'api-key': KEY, 'Content-Type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ email, attributes: { RDV_RESERVE: today }, updateEnabled: true })
-    });
+    }).catch(() => null);
+    // Brevo en panne : l'envoi sera rejoué au prochain lead qui passe (voir /api/lead)
+    if ((!r || r.status >= 500 || r.status === 429) && redisConfig()) {
+      try { await pipeline([['RPUSH', 'brevo_retry', JSON.stringify({ email, attributes: { RDV_RESERVE: today }, updateEnabled: true })]]); } catch {}
+    }
     // Détail du rendez-vous (type gratuit / payant, date) pour le suivi
     if (redisConfig()) {
       try {
@@ -76,7 +80,7 @@ export default async function handler(req, res) {
         }
       } catch {}
     }
-    res.status(200).json({ ok: r.ok || r.status === 204 });
+    res.status(200).json({ ok: !!r && (r.ok || r.status === 204) });
   } catch {
     res.status(200).json({ ok: false });
   }
