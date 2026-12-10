@@ -39,5 +39,11 @@
       "source": "/lien",
       "destination": "/api/lien"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron",
+      "schedule": "0 5 * * *"
+    }
   ]
 }

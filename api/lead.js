@@ -3,6 +3,7 @@
 // et fait un upsert du contact dans Brevo (liste "Funnel Frontalier").
 // Garde aussi les réponses complètes et l'identifiant de visite (pour le parcours détaillé du suivi).
 import { pipeline, redisConfig, PARCOURS } from '../lib/redis.js';
+import { rejouerBrevo } from '../lib/leads.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -112,16 +113,7 @@ export default async function handler(req, res) {
     if (redisConfig()) { try { await pipeline([['RPUSH', 'brevo_retry', JSON.stringify(payload)], ['LTRIM', 'brevo_retry', -2000, -1]]); } catch {} }
   }
   // Brevo répond : on renvoie quelques envois restés en attente pendant une panne
-  if (ok && redisConfig()) {
-    try {
-      for (let n = 0; n < 15; n++) {
-        const [x] = await pipeline([['LPOP', 'brevo_retry']]);
-        if (!x) break;
-        const r2 = await envoi(JSON.parse(x)).catch(() => null);
-        if (!r2 || !(r2.ok || r2.status === 204)) { if (!r2 || r2.status >= 500 || r2.status === 429) { await pipeline([['LPUSH', 'brevo_retry', x]]); break; } }
-      }
-    } catch {}
-  }
+  if (ok) { try { await rejouerBrevo(15); } catch {} }
   // On ne renvoie jamais de détail interne (statut/erreur Brevo) au client
   res.status(200).json({ ok });
 }

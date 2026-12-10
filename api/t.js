@@ -2,6 +2,7 @@
 // le parcours d'une visite n'est relié à une personne que si elle donne son e-mail dans le test.
 // Chaque visite a un identifiant tiré au hasard, gardé seulement le temps de l'onglet.
 import { pipeline, jour, GARDE, PARCOURS, redisConfig } from '../lib/redis.js';
+import { entretien } from '../lib/leads.js';
 
 const EVENEMENTS = new Set(['visite', 'vue', 'rep', 'retour', 'quitte', 'fin', 'clic', 'scroll', 'rdv_pris']);
 const ROBOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|whatsapp|telegram|slack|discord|skype|headless|lighthouse|pagespeed|vercel|curl|wget|python|node-fetch|axios|go-http|java\/|okhttp|scrapy|phantom|puppeteer|playwright|selenium|monitor|uptime|check/i;
@@ -60,5 +61,7 @@ export default async function handler(req, res) {
   cmds.push(['EXPIRE', 's:' + s, PARCOURS]);
 
   try { await pipeline(cmds); } catch (err) { /* le suivi ne doit jamais bloquer le visiteur */ }
+  // Entretien (file Brevo, copie de secours) au plus toutes les 10 minutes, porté par les visites
+  if (e === 'visite') { try { await entretien(600); } catch {} }
   res.status(204).end();
 }
