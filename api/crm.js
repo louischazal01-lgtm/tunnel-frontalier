@@ -20,6 +20,8 @@ export const COLONNES = [
   ['perdu', 'Perdus']
 ];
 const COLS = new Set(COLONNES.map(c => c[0]));
+const EOD_NOMBRES = ['prevus', 'faits', 'no_show', 'closes', 'ca', 'relances', 'r2'];
+const EOD_TEXTES = ['objections', 'notes'];
 const CHAMPS_TEXTE = ['notes', 'd_msg', 'd_r1', 'd_r2', 'd_next', 'tel', 'nom', 'montant'];
 
 function safeEqual(a, b) {
@@ -207,6 +209,17 @@ export default async function handler(req, res) {
   if (req.method === 'POST') {
     if (!redisConfig()) { res.status(500).json({ error: 'redis' }); return; }
     const b = await lireCorps(req);
+    // Rapport de fin de journée (EOD) du closer : un rapport par jour, modifiable
+    if (b.action === 'eod') {
+      const date = String(b.date || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { res.status(400).json({ error: 'date' }); return; }
+      const n = x => { const v = parseInt(String(x ?? '').replace(/[^\d-]/g, ''), 10); return Number.isFinite(v) && v >= 0 ? v : 0; };
+      const r = { date, par: qui.nom, t: Date.now() };
+      for (const c of EOD_NOMBRES) r[c] = n(b[c]);
+      for (const c of EOD_TEXTES) r[c] = String(b[c] || '').slice(0, 3000);
+      await pipeline([['HSET', 'crm:eod', date, JSON.stringify(r)]]);
+      res.status(200).json({ ok: true }); return;
+    }
     if (b.action) {
       if (qui.role !== 'admin') { res.status(403).json({ error: 'admin' }); return; }
       if (b.action === 'invite') {
@@ -255,6 +268,14 @@ export default async function handler(req, res) {
     return;
   }
 
+  if (url.searchParams.get('eod')) {
+    try {
+      const h = objet((await pipeline([['HGETALL', 'crm:eod']]))[0]);
+      const liste = Object.values(h).map(x => { try { return JSON.parse(x); } catch { return null; } }).filter(Boolean).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 90);
+      res.status(200).json({ rapports: liste });
+    } catch (e) { res.status(500).json({ error: 'lecture' }); }
+    return;
+  }
   if (url.searchParams.get('data')) {
     try {
       const d = await donnees();
@@ -333,7 +354,7 @@ a{color:#FB923C}.vide{color:#666;font-size:12px;text-align:center;padding:10px}
 <header><h1>CRM <b>Swiss Propulsion</b></h1>
 <input id="q" placeholder="Rechercher un nom, un e-mail..." style="min-width:220px">
 <span id="rel"></span><span style="flex:1"></span>
-<button id="acc" style="display:none">Accès closer</button><button id="aj">+ Ajouter un prospect</button><button id="rf">Actualiser</button></header>
+<button id="eod">EOD</button><button id="acc" style="display:none">Accès closer</button><button id="aj">+ Ajouter un prospect</button><button id="rf">Actualiser</button></header>
 <div class="board" id="b"><p class="vide">Chargement...</p></div>
 <div class="fond" id="f"><div class="fiche" id="fi"></div></div>
 <script nonce="${nonce}">
@@ -389,6 +410,32 @@ $('#acc').addEventListener('click',()=>{const fi=$('#fi');fi.textContent='';cur=
   el('div',{class:'act'},el('button',{onclick:fermer},'Fermer'),CLOSER?el('button',{onclick:async()=>{if(!confirm('Supprimer l’accès du closer ?'))return;const r=await fetch('/api/crm${Q}',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'revoquer'})});if(r.ok){fermer();charger()}}},'Retirer son accès'):'',
    el('button',{class:'p',onclick:async()=>{const r=await fetch('/api/crm${Q}',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'invite'})});if(!r.ok){alert('Impossible de créer le lien.');return}const j=await r.json();zone.textContent='';const i=el('input',{readonly:'',style:'width:100%'});i.value=j.lien;zone.append(el('div',{},'Lien à envoyer (valable 48 h) :'),i);i.select()}},CLOSER?'Nouveau lien (remplace son accès à la création)':'Créer un lien d’invitation')));
  $('#f').style.display='flex'});
+// ---------- EOD : rapport de fin de journée du closer ----------
+const jourParis=t=>new Date(t).toLocaleDateString('en-CA',{timeZone:'Europe/Paris'});
+function autoJour(d){const o={prevus:0,closes:0,no_show:0,r2:0,relances:0,contactes:0};
+ for(const p of P){if(p.rdv&&p.rdv.debut&&jourParis(p.rdv.debut)===d)o.prevus++;
+  for(const h of p.hist||[]){if(jourParis(h.t)!==d)continue;const a=String(h.a||'');
+   if(a.includes('« Closé »'))o.closes++;else if(a.includes('« No show »'))o.no_show++;else if(a.includes('« R2'))o.r2++;else if(a.includes('« Relance »')||a.startsWith('Relance'))o.relances++;else if(a.includes('« Contacté »'))o.contactes++}}
+ return o}
+const EODC=[['prevus','Appels prévus'],['faits','Appels effectués'],['no_show','No show'],['r2','R2 planifiés'],['closes','Ventes (closés)'],['ca','Montant encaissé (€)'],['relances','Relances faites']];
+async function ouvrirEOD(dateChoisie){const fi=$('#fi');fi.textContent='';cur=null;$('#f').style.display='flex';fi.append(el('p',{class:'vide'},'Chargement...'));
+ let R=[];try{const r=await fetch('/api/crm${Q}&eod=1',{cache:'no-store'});if(r.ok)R=(await r.json()).rapports||[]}catch{}
+ const d=dateChoisie||jourParis(Date.now());const ex=R.find(x=>x.date===d);const au=autoJour(d);fi.textContent='';
+ const di=el('input',{type:'date'});di.value=d;di.addEventListener('change',()=>ouvrirEOD(di.value));
+ const g=el('div',{class:'g'});
+ for(const[k,l]of EODC){const i=el('input',{type:'number',min:'0',inputmode:'numeric'});i.dataset.e=k;i.value=ex?ex[k]:(au[k]!==undefined?au[k]:'');g.append(el('label',{},l,i))}
+ for(const[k,l]of [['objections','Objections entendues'],['notes','Notes, blocages, besoins pour demain']]){const t=el('textarea',{rows:'4'});t.dataset.e=k;t.value=ex?ex[k]||'':'';g.append(el('label',{class:'w'},l,t))}
+ const hist=el('table',{});
+ if(R.length){hist.append(el('tr',{},el('td',{style:'width:auto'},'Jour'),...EODC.map(([,l])=>el('td',{style:'width:auto;color:#9A9AA2'},l.replace(' (€)','')))));
+  for(const x of R)hist.append(el('tr',{style:'cursor:pointer',onclick:()=>ouvrirEOD(x.date),title:(x.objections?'Objections : '+x.objections+'\\n':'')+(x.notes?'Notes : '+x.notes:'')},el('td',{style:'width:auto;color:#EDEDED'},fd(x.date+'T12:00:00')+(x.par?' · '+x.par:'')),...EODC.map(([k])=>el('td',{style:'width:auto;color:#EDEDED'},k==='ca'&&x[k]?x[k]+' €':String(x[k]??'')))))}
+ const tot=R.slice(0,7).reduce((a,x)=>{for(const[k]of EODC)a[k]=(a[k]||0)+(+x[k]||0);return a},{});
+ fi.append(el('h3',{},'EOD · fin de journée'),el('div',{class:'m'},'Un rapport par jour. Les chiffres sont pré-remplis d’après le CRM du jour (rendez-vous, cartes déplacées) : corrige-les si besoin.'),
+  el('div',{style:'margin-top:10px'},el('label',{style:'font-size:12px;color:#9A9AA2'},'Jour ',di),ex?el('span',{class:'tag',style:'margin-left:8px'},'Déjà envoyé par '+(ex.par||'?')+', modifiable'):null),g,
+  el('div',{class:'act'},el('button',{onclick:fermer},'Fermer'),el('button',{class:'p',onclick:async()=>{const b={action:'eod',date:di.value};for(const i of fi.querySelectorAll('[data-e]'))b[i.dataset.e]=i.value;const r=await fetch('/api/crm${Q}',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});if(!r.ok){alert('Enregistrement impossible.');return}ouvrirEOD(di.value)}},ex?'Mettre à jour':'Envoyer le rapport')),
+  R.length?el('h3',{style:'margin-top:22px;font-size:15px'},'Rapports précédents'):null,
+  R.length?el('div',{class:'m'},'7 derniers rapports : '+(tot.faits||0)+' appels faits sur '+(tot.prevus||0)+' prévus, '+(tot.no_show||0)+' no show, '+(tot.closes||0)+' ventes, '+(tot.ca||0)+' € encaissés.'):null,
+  R.length?el('div',{style:'overflow-x:auto'},hist):null)}
+$('#eod').addEventListener('click',()=>ouvrirEOD());
 charger();setInterval(()=>{if(!cur)charger()},120000);
 </script></body></html>`;
 }
