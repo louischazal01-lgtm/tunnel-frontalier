@@ -209,23 +209,32 @@ export default async function handler(req, res) {
     prospects = res.contacts.filter(c => dI(c) >= DEBUT).sort((a, b) => dI(b).localeCompare(dI(a)));
     if (!res.brevoOk) brevoErr = 'Brevo ne répond pas en ce moment : liste reconstituée à partir de la dernière copie et des réponses enregistrées par le tunnel. Rien n\'est perdu.';
   } catch (e) { brevoErr = 'Liste des prospects indisponible.'; }
-  if (plage) { const dans = c => { try { const j = jour(new Date(c.dateInteret || c.createdAt)); return j >= du && j <= au; } catch { return false; } }; prospects = prospects.filter(dans); }
   const A = c => c.attributes || {};
+  // Rendez-vous Calendly (type, date du rendez-vous) pour tous les prospects qui ont réservé
+  const RDV = {};
+  const tousReserves = prospects.filter(c => A(c).RDV_RESERVE);
+  if (redisConfig() && tousReserves.length) {
+    try {
+      const r = await pipeline(tousReserves.map(c => ['HGETALL', 'rdv:' + String(c.email).toLowerCase()]));
+      tousReserves.forEach((c, i) => { let o = r[i] || {}; if (Array.isArray(o)) { const x = {}; for (let k = 0; k + 1 < o.length; k += 2) x[o[k]] = o[k + 1]; o = x; } RDV[c.email] = o; });
+    } catch {}
+  }
+  const jourRdv = c => { const o = RDV[c.email] || {}; if (!o.debut) return ''; try { return jour(new Date(o.debut)); } catch { return ''; } };
+  // Plage : prospects arrivés pendant la plage, ou dont le rendez-vous tombe dans la plage (utile pour les jours à venir)
+  if (plage) { const dans = c => { const r = jourRdv(c); if (r && r >= du && r <= au) return true; try { const j = jour(new Date(c.dateInteret || c.createdAt)); return j >= du && j <= au; } catch { return false; } }; prospects = prospects.filter(dans); }
   // Filtre par profil (cases chauds / tièdes / froids cliquables)
   const SEGS = { chaud: 'Chaud', tiede: 'Tiède', froid: 'Froid' };
   const segQ = url.searchParams.get('seg');
   const segF = SEGS[segQ] || segQ === 'rdv' ? segQ : '';
   // Rendez-vous Calendly réservés : type (gratuit / payant) et date, depuis le webhook, sinon d'après le choix dans le tunnel
   const reserves = prospects.filter(c => A(c).RDV_RESERVE);
-  const RDV = {};
-  if (redisConfig() && reserves.length) {
-    try {
-      const r = await pipeline(reserves.map(c => ['HGETALL', 'rdv:' + String(c.email).toLowerCase()]));
-      reserves.forEach((c, i) => { let o = r[i] || {}; if (Array.isArray(o)) { const x = {}; for (let k = 0; k + 1 < o.length; k += 2) x[o[k]] = o[k + 1]; o = x; } RDV[c.email] = o; });
-    } catch {}
-  }
   const typeRdv = c => { const o = RDV[c.email] || {}; if (o.type) return o.type; return /gratuit/i.test(A(c).RDV_CHOIX || '') ? 'gratuit' : 'payant'; };
   const dateRdv = c => { const o = RDV[c.email] || {}; if (!o.debut) return ''; try { return new Date(o.debut).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+  // Rendez-vous à venir (date du rendez-vous dans le futur), du plus proche au plus lointain
+  const maintenant = new Date().toISOString();
+  const futurs = tousReserves.filter(c => { const o = RDV[c.email] || {}; if (!o.debut || o.debut < maintenant) return false; if (!plage) return true; const r = jourRdv(c); return r >= du && r <= au; })
+    .sort((a, b) => RDV[a.email].debut.localeCompare(RDV[b.email].debut));
+  const aVenir = `<div class="card" id="avenir"><h2>Rendez-vous à venir${plage ? ' ' + esc(libPeriode) : ''} (${futurs.length})</h2>${futurs.length ? '<table><tr><th>Rendez-vous</th><th>Type</th><th>Nom</th><th>Téléphone</th><th>E-mail</th><th>Profil</th></tr>' + futurs.map(c => { const a = A(c), seg = a.SEGMENT || ''; return `<tr><td><b>${esc(dateRdv(c))}</b></td><td>${typeRdv(c) === 'gratuit' ? '<span class="seg tiede">Gratuit</span>' : '<span class="seg chaud">Payant 50 €</span>'}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=30">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td></tr>`; }).join('') + '</table>' : '<p class="vide">Aucun rendez-vous à venir enregistré.</p>'}</div>`;
   const nGratuit = reserves.filter(c => typeRdv(c) === 'gratuit').length, nPayant = reserves.length - nGratuit;
   const affiches = segF === 'rdv' ? reserves : segF ? prospects.filter(c => A(c).SEGMENT === SEGS[segF]) : prospects;
   const ligneP = c => {
@@ -250,7 +259,7 @@ export default async function handler(req, res) {
 
   const auj = jour();
   const periode = [1, 7, 30, 90].map(n => `<a href="?j=${n}" class="${!plage && n === nbJours ? 'on' : ''}">${n === 1 ? "Aujourd'hui" : n + ' jours'}</a>`).join('')
-    + `<form method="get" class="cal${plage ? ' on' : ''}"><label>Du <input type="date" name="du" value="${plage ? du : jours[jours.length - 1]}" max="${auj}"></label><label>au <input type="date" name="au" value="${plage ? au : auj}" max="${auj}"></label><button>Afficher</button></form>`;
+    + `<form method="get" class="cal${plage ? ' on' : ''}"><label>Du <input type="date" name="du" value="${plage ? du : jours[jours.length - 1]}"></label><label>au <input type="date" name="au" value="${plage ? au : auj}"></label><button>Afficher</button></form>`;
   const alerte = !redisOk ? `<div class="alerte">Le suivi anonyme n'est pas encore branché : connecte Upstash Redis au projet dans Vercel (Storage), puis redéploie. Les prospects ci-dessous fonctionnent déjà.</div>` : erreur ? `<div class="alerte">${esc(erreur)}</div>` : '';
 
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Suivi · Swiss Propulsion</title>
@@ -296,6 +305,7 @@ ${graphe ? `<div class="card"><h2>Jour par jour</h2>${graphe}</div>` : ''}
 <div class="g2"><div class="card"><h2>Page offre : jusqu'où ils lisent</h2>${scroll}</div><div class="card"><h2>Page offre : d'où ils arrivent</h2>${offreProfil}</div></div>
 <div class="card"><h2>Clics</h2>${clics}</div>
 <div class="card"><h2>Questions posées à l'assistant</h2>${questions}</div>
+${aVenir}
 <div class="card" id="prospects"><h2>Prospects du nouveau tunnel${plage ? " " + esc(libPeriode) : ""} (${segF === 'rdv' ? affiches.length + ' avec rendez-vous réservé : ' + nGratuit + ' gratuit' + (nGratuit > 1 ? 's' : '') + ', ' + nPayant + ' payant' + (nPayant > 1 ? 's' : '') + ' sur ' + prospects.length : segF ? affiches.length + ' ' + SEGS[segF].toLowerCase() + (affiches.length > 1 ? 's' : '') + ' sur ' + prospects.length : prospects.length})</h2>
 <div class="k kf" style="margin-bottom:12px">${[['chaud', 'Chaud', 'chauds'], ['tiede', 'Tiède', 'tièdes'], ['froid', 'Froid', 'froids']].map(([id, v, l]) => `<a href="?${P}${segF === id ? '' : '&seg=' + id}#prospects" class="${segF === id ? 'on' : ''}"><b>${segCompte(v)}</b><span>${l}${segF === id ? ' · afficher tout' : ''}</span></a>`).join('')}<a href="?${P}${segF === 'rdv' ? '' : '&seg=rdv'}#prospects" class="${segF === 'rdv' ? 'on' : ''}"><b>${reserves.length}</b><span>rendez-vous réservés (${nGratuit} gratuit${nGratuit > 1 ? 's' : ''}, ${nPayant} payant${nPayant > 1 ? 's' : ''})${segF === 'rdv' ? ' · afficher tout' : ''}</span></a></div>
 ${brevoErr ? `<p class="note" style="color:#FB923C">${esc(brevoErr)}</p>` : ''}${affiches.length ? lignesP : '<p class="vide">Aucun prospect pour le moment.</p>'}</div>
