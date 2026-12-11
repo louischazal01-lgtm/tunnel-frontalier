@@ -177,7 +177,8 @@ const BRAND    = { glyph:"", name:"Swiss", sub:"Propulsion" };
 const CALENDLY = "https://calendly.com/esprraphael/strategie-de-reussite-en-tant-que-frontalier-suisse";
 // Agenda du closer pour les prospects chauds (appel gratuit). Vide tant qu'il n'est pas fourni :
 // le prospect chaud laisse alors son numéro et il est rappelé.
-const CLOSER_CAL = "https://calendly.com/esprraphael/informations-swiss-propulsion";
+// Appel gratuit : agenda Google du closer (réservation de rendez-vous Google Agenda, version intégrable)
+const CLOSER_CAL = "https://calendar.google.com/calendar/appointments/schedules/AcZssZ2u-MlfF4TzeyrxG-Aucz1q3HENRpW286SjZ7eJSROtQAUpJqYJWdpUB6eZzeLIikpIWo62BqhS?gv=true";
 
 const D = {};
 // Codes neutres dans les adresses visibles par le client (1 = chaud, 2 = tiède, 3 = froid)
@@ -544,6 +545,8 @@ function render(){
 // Appel gratuit (profil chaud ou appel découverte) : agenda du closer ; consultation 50 € : agenda principal
 function appelGratuit(){ return !!CLOSER_CAL && ((segment()==='chaud' && D.rdv==='rdv_now') || D.rdv==='rdv_decouverte'); }
 function calendlyURL(){
+  // Agenda Google : pas de pré-remplissage possible, on charge la page telle quelle
+  if(appelGratuit() && !CLOSER_CAL.includes('calendly.com')) return CLOSER_CAL;
   const p = new URLSearchParams({
     hide_gdpr_banner: '1',
     background_color: '131110',
@@ -575,7 +578,8 @@ function mountCalendly(){
   f.src = url;
   f.title = "Réserver un créneau";
   f.setAttribute('frameborder','0');
-  f.style.cssText = 'width:100%;min-width:320px;height:760px;border:0;display:block;background:#131110';
+  const google = url.includes('calendar.google.com');
+  f.style.cssText = 'width:100%;min-width:320px;height:'+(google?'820':'760')+'px;border:0;display:block;background:'+(google?'#ffffff':'#131110')+(google?';border-radius:0 0 12px 12px':'');
   host.appendChild(f);
 }
 
@@ -595,7 +599,7 @@ function bind(S){
   main.querySelectorAll('[data-gift]').forEach(a=>a.addEventListener('click',()=>{track('guide');SP('clic','guide')}));
   main.querySelectorAll('a[href^="/offre"]').forEach(a=>a.addEventListener('click',()=>SP('clic','vers_offre')));
   main.querySelectorAll('a[href*="reste-vivre"]').forEach(a=>a.addEventListener('click',()=>SP('clic','calculateur')));
-  main.querySelectorAll('a[href*="calendly"]').forEach(a=>a.addEventListener('click',()=>SP('clic','calendly_page')));
+  main.querySelectorAll('a[href*="calendly"],a[href*="calendar.google.com"]').forEach(a=>a.addEventListener('click',()=>SP('clic','calendly_page')));
 
   main.querySelectorAll('.opt[data-v]').forEach(b=>b.onclick=()=>{
     D[S.id]=b.dataset.v;
