@@ -247,13 +247,18 @@ export default async function handler(req, res) {
   // Accordéon : un bloc par jour (heure de Paris), le plus récent ouvert
   const jourDe = c => { try { return jour(new Date(c.dateInteret || c.createdAt)); } catch { return ''; } };
   const parJourP = new Map();
+  // Le jour en cours a toujours son bloc, ouvert, même sans prospect pour l'instant
+  const ajd = jour();
+  const ajdVisible = !plage || (ajd >= du && ajd <= au);
+  if (ajdVisible) parJourP.set(ajd, []);
   for (const c of affiches.slice(0, 300)) { const j = jourDe(c); if (!parJourP.has(j)) parJourP.set(j, []); parJourP.get(j).push(c); }
   const enTete = `<tr><th>Heure</th><th>Nom</th><th>Téléphone</th><th>E-mail</th><th>Profil</th>${segF === 'rdv' ? '<th>Rendez-vous</th>' : ''}<th>Choix</th><th>Dernière étape</th></tr>`;
   const libJour = j => { try { const d = new Date(j + 'T12:00:00Z'); const t = d.toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'Europe/Paris' }); return t.charAt(0).toUpperCase() + t.slice(1); } catch { return j; } };
   const lignesP = [...parJourP.entries()].map(([j, liste], idx) => {
     const n = { Chaud: 0, 'Tiède': 0, Froid: 0 }; for (const c of liste) if (n[A(c).SEGMENT] !== undefined) n[A(c).SEGMENT]++;
     const detail = [n.Chaud ? n.Chaud + ' chaud' + (n.Chaud > 1 ? 's' : '') : '', n['Tiède'] ? n['Tiède'] + ' tiède' + (n['Tiède'] > 1 ? 's' : '') : '', n.Froid ? n.Froid + ' froid' + (n.Froid > 1 ? 's' : '') : ''].filter(Boolean).join(', ');
-    return `<details class="jourp"${idx === 0 ? ' open' : ''}><summary><b>${esc(libJour(j))}</b> · ${liste.length} prospect${liste.length > 1 ? 's' : ''}${detail ? ' <span>(' + esc(detail) + ')</span>' : ''}</summary><table>${enTete}${liste.map(ligneP).join('')}</table></details>`;
+    const ouvert = ajdVisible ? j === ajd : idx === 0;
+    return `<details class="jourp"${ouvert ? ' open' : ''}><summary><b>${esc(libJour(j))}${j === ajd ? " (aujourd'hui)" : ''}</b> · ${liste.length} prospect${liste.length > 1 ? 's' : ''}${detail ? ' <span>(' + esc(detail) + ')</span>' : ''}</summary>${liste.length ? `<table>${enTete}${liste.map(ligneP).join('')}</table>` : '<p class="vide">Aucun prospect pour l\'instant aujourd\'hui.</p>'}</details>`;
   }).join('');
   const segCompte = s => prospects.filter(c => A(c).SEGMENT === s).length;
 
@@ -308,7 +313,7 @@ ${graphe ? `<div class="card"><h2>Jour par jour</h2>${graphe}</div>` : ''}
 ${aVenir}
 <div class="card" id="prospects"><h2>Prospects du nouveau tunnel${plage ? " " + esc(libPeriode) : ""} (${segF === 'rdv' ? affiches.length + ' avec rendez-vous réservé : ' + nGratuit + ' gratuit' + (nGratuit > 1 ? 's' : '') + ', ' + nPayant + ' payant' + (nPayant > 1 ? 's' : '') + ' sur ' + prospects.length : segF ? affiches.length + ' ' + SEGS[segF].toLowerCase() + (affiches.length > 1 ? 's' : '') + ' sur ' + prospects.length : prospects.length})</h2>
 <div class="k kf" style="margin-bottom:12px">${[['chaud', 'Chaud', 'chauds'], ['tiede', 'Tiède', 'tièdes'], ['froid', 'Froid', 'froids']].map(([id, v, l]) => `<a href="?${P}${segF === id ? '' : '&seg=' + id}#prospects" class="${segF === id ? 'on' : ''}"><b>${segCompte(v)}</b><span>${l}${segF === id ? ' · afficher tout' : ''}</span></a>`).join('')}<a href="?${P}${segF === 'rdv' ? '' : '&seg=rdv'}#prospects" class="${segF === 'rdv' ? 'on' : ''}"><b>${reserves.length}</b><span>rendez-vous réservés (${nGratuit} gratuit${nGratuit > 1 ? 's' : ''}, ${nPayant} payant${nPayant > 1 ? 's' : ''})${segF === 'rdv' ? ' · afficher tout' : ''}</span></a></div>
-${brevoErr ? `<p class="note" style="color:#FB923C">${esc(brevoErr)}</p>` : ''}${affiches.length ? lignesP : '<p class="vide">Aucun prospect pour le moment.</p>'}</div>
+${brevoErr ? `<p class="note" style="color:#FB923C">${esc(brevoErr)}</p>` : ''}${lignesP || '<p class="vide">Aucun prospect pour le moment.</p>'}</div>
 <details class="card"><summary>Remettre les statistiques à zéro</summary>
 <form method="post" action="/api/suivi" style="margin-top:12px">
 <p class="note">Efface tous les compteurs et les questions à l'assistant. Définitif. Les e-mails indiqués sont aussi supprimés de Brevo.</p>
