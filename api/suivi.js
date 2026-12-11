@@ -29,9 +29,11 @@ const LIB = {
   distance: { moins_1h: "Moins d'1 h", '1_2h': "1 à 2 h", loin_pret: "Loin, prêt à déménager", loin_fixe: "Loin, ne déménage pas" },
   echeance: { moins_3m: "Tout de suite", '3_6m': "3 à 6 mois", '6_12m': "6 à 12 mois", pas_date: "Pas de date" },
   recherche: { accompagnement: "Être accompagné", avis: "Un avis d'expert", infos: "Des infos" },
-  rdv: { rdv_now: "Consultation 50 € (ou appel gratuit si chaud)", rdv_decouverte: "Appel découverte gratuit", rdv_later: "Plus tard", voir_offre: "Page de l'accompagnement" },
+  rdv: { rdv_now: "Consultation payante 50 €", rdv_decouverte: "Appel découverte gratuit", rdv_later: "Plus tard", voir_offre: "Page de l'accompagnement" },
   source: { post_li: "Post LinkedIn", newsletter: "Newsletter", dm: "Message privé", facebook: "Groupe Facebook", bouche_oreille: "Bouche-à-oreille", recherche: "Recherche", autre: "Autre" }
 };
+// Choix au rendez-vous selon le profil : « réserver maintenant » = appel gratuit pour un chaud, consultation payante sinon
+const libRdv = (v, seg) => v === 'rdv_now' && /^chaud$/i.test(String(seg || '')) ? 'Appel gratuit' : ((LIB.rdv && LIB.rdv[v]) || v);
 const QUESTIONS = [['motivation', 'Où en est votre projet'], ['poste', 'Votre poste'], ['situation', 'Votre situation'], ['distance', 'Distance'], ['echeance', 'Quand partir'], ['recherche', 'Ce que vous cherchez'], ['rdv', 'Choix au rendez-vous'], ['source', 'Comment ils vous ont connu']];
 const CLICS = [
   ['guide', "Guide téléchargé (fin du tunnel)"], ['vers_offre', "Tunnel → page offre"], ['plus_tard_calendly', "« Plus tard » sous l'agenda"],
@@ -208,7 +210,12 @@ export default async function handler(req, res) {
   }).join('');
 
   const reponses = QUESTIONS.map(([q, titre]) => {
-    const rows = pref(`rep:${q}:`).map(([v, n]) => [(LIB[q] && LIB[q][v]) || v, n]);
+    let rows = pref(`rep:${q}:`).map(([v, n]) => [(LIB[q] && LIB[q][v]) || v, n]);
+    if (q === 'rdv') {
+      // « Réserver maintenant » : gratuit pour les chauds, payant pour les autres
+      const chauds = Math.min(H['fin_rdv:chaud:rdv_now'] || 0, H['rep:rdv:rdv_now'] || 0);
+      rows = rows.flatMap(([l, n]) => l === LIB.rdv.rdv_now ? [['Appel gratuit (chauds)', chauds], [LIB.rdv.rdv_now, n - chauds]].filter(r => r[1] > 0) : [[l, n]]).sort((a, b) => b[1] - a[1]);
+    }
     const tot = rows.reduce((a, r) => a + r[1], 0);
     return `<div class="card"><h3>${esc(titre)}</h3>${barres(rows, tot, '#FB923C')}</div>`;
   }).join('');
@@ -216,7 +223,7 @@ export default async function handler(req, res) {
   const sources = barres(pref('src:'), visites, '#4FC3F7');
   const appareils = barres(pref('dev:'), visites, '#B388FF');
   const profils = barres([['Chaud', U['fin:chaud']], ['Tiède', U['fin:tiede']], ['Froid', U['fin:froid']]].filter(r => r[1]), U['fin'], '#F26C0D');
-  const finRdv = barres(pref('fin_rdv:').map(([k, n]) => { const [s, r] = k.split(':'); return [`${{ chaud: 'Chaud', tiede: 'Tiède', froid: 'Froid' }[s] || s} → ${LIB.rdv[r] || r}`, n]; }), 0, '#7ED957');
+  const finRdv = barres(pref('fin_rdv:').map(([k, n]) => { const [s, r] = k.split(':'); return [`${{ chaud: 'Chaud', tiede: 'Tiède', froid: 'Froid' }[s] || s} → ${libRdv(r, s)}`, n]; }), 0, '#7ED957');
   const clics = barres(CLICS.map(([k, l]) => [l, H['clic:' + k] || 0]).filter(r => r[1]), 0, '#EC5F9A');
   const ov = U['visite:offre'] || 0;
   const scroll = barres([['Haut de page', ov], ['25 %', U['scroll:25']], ['50 %', U['scroll:50']], ['75 %', U['scroll:75']], ['Bas de page', U['scroll:100']]], ov, '#FFD54F');
@@ -358,7 +365,8 @@ const NOM_ETAPE = Object.fromEntries(ETAPES);
 const TITRE_Q = Object.fromEntries(QUESTIONS);
 const NOM_CLIC = Object.fromEntries(CLICS);
 const heure = t => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(t));
-const lib = (q, v) => (LIB[q] && LIB[q][v]) || v;
+let segFiche = '';
+const lib = (q, v) => q === 'rdv' ? libRdv(v, segFiche) : (LIB[q] && LIB[q][v]) || v;
 
 function decrire(x) {
   const pg = x.pg === 'offre' ? 'Page offre' : 'Tunnel';
@@ -368,7 +376,7 @@ function decrire(x) {
     case 'rep': return [pg, `Répond « ${lib(x.k, x.v)} » à « ${TITRE_Q[x.k] || x.k} »` + (x.ms ? ` (${Math.round(x.ms / 1000)} s)` : '')];
     case 'retour': return [pg, 'Revient en arrière depuis : ' + (NOM_ETAPE[x.k] || x.k)];
     case 'quitte': return [pg, 'Quitte la page sur : ' + (NOM_ETAPE[x.k] || x.k)];
-    case 'fin': return [pg, `Termine le test, profil ${{ chaud: 'chaud', tiede: 'tiède', froid: 'froid' }[x.k] || x.k}` + (x.v ? ` · choix : ${lib('rdv', x.v)}` : '')];
+    case 'fin': return [pg, `Termine le test, profil ${{ chaud: 'chaud', tiede: 'tiède', froid: 'froid' }[x.k] || x.k}` + (x.v ? ` · choix : ${libRdv(x.v, x.k)}` : '')];
     case 'clic': return [pg, 'Clic : ' + (NOM_CLIC[x.k] || x.k)];
     case 'scroll': return [pg, `Fait défiler la page jusqu'à ${x.k} %`];
     case 'rdv_pris': return [pg, 'Réserve un créneau dans l’agenda'];
@@ -407,6 +415,7 @@ async function afficherFiche(res, email, j) {
 
   const lignes = [];
   if (rep && !Object.keys(rep).length) rep = null;
+  segFiche = (rep && rep.segment) || a.SEGMENT || '';
   if (rep) {
     for (const [q, titre] of QUESTIONS) if (rep[q]) lignes.push([titre, lib(q, rep[q])]);
     if (rep.segment) lignes.push(['Profil', { chaud: 'Chaud', tiede: 'Tiède', froid: 'Froid' }[rep.segment] || rep.segment]);

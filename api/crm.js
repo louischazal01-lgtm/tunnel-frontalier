@@ -78,7 +78,7 @@ const REP_LIB = {
   distance: { q: 'Distance de la frontière', v: { moins_1h: "Moins d'1 heure", '1_2h': 'Entre 1 et 2 heures', loin_pret: 'Plus loin, prêt à déménager', loin_fixe: 'Plus loin, ne déménage pas' } },
   echeance: { q: 'Quand partir', v: { moins_3m: 'Moins de 3 mois', '3_6m': '3 à 6 mois', '6_12m': '6 à 12 mois', pas_date: 'Ne sait pas encore' } },
   recherche: { q: 'De quoi il a le plus besoin', v: { accompagnement: "Quelqu'un à ses côtés jusqu'aux entretiens", avis: "Un regard d'expert sur son dossier", infos: "Juste des infos pour l'instant" } },
-  rdv: { q: 'Choix au rendez-vous', v: { rdv_now: 'Consultation payante 50 € (ou appel gratuit si chaud)', rdv_decouverte: 'Appel découverte gratuit', rdv_later: "Plus tard, découvrir d'abord", voir_offre: "Page de l'accompagnement" } },
+  rdv: { q: 'Choix au rendez-vous', v: { rdv_now: 'Consultation payante 50 €', rdv_decouverte: 'Appel découverte gratuit', rdv_later: "Plus tard, découvrir d'abord", voir_offre: "Page de l'accompagnement" } },
   source: { q: 'Comment il nous a connus', v: { post_li: 'Post LinkedIn', newsletter: 'Newsletter', dm: 'Message direct', facebook: 'Groupe Facebook', bouche_oreille: 'Bouche-à-oreille', recherche: 'Recherche (Google/ChatGPT)', autre: 'Autre' } }
 };
 
@@ -147,7 +147,8 @@ async function donnees() {
         evts.sort((a, b) => a.t - b.t).forEach(o => { brut[o.k] = o.v; });
         try { const rr = r1[2 * i] ? JSON.parse(r1[2 * i]) : {}; for (const k of Object.keys(REP_LIB)) if (rr[k]) brut[k] = rr[k]; } catch {}
         const rep = {};
-        for (const [k, t] of Object.entries(REP_LIB)) if (brut[k]) rep[t.q] = (t.v && t.v[brut[k]]) || String(brut[k]);
+        const segP = String(brut.segment || (parMail.get(e).attr || {}).SEGMENT || '');
+        for (const [k, t] of Object.entries(REP_LIB)) if (brut[k]) rep[t.q] = k === 'rdv' && brut[k] === 'rdv_now' && /^chaud$/i.test(segP) ? 'Appel gratuit' : (t.v && t.v[brut[k]]) || String(brut[k]);
         if (Object.keys(rep).length) parMail.get(e).rep = rep;
       });
     } catch {}
