@@ -78,6 +78,30 @@ export default async function handler(req, res) {
     let b = req.body;
     if (typeof b === 'string') b = Object.fromEntries(new URLSearchParams(b));
     b = b || {};
+    // Suppression d'un seul prospect (bouton en bas de sa fiche)
+    if (b.action === 'supprimer_prospect') {
+      const m = String(b.email || '').trim().toLowerCase();
+      const page = (t, l) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui;background:#0E0E10;color:#eee;padding:24px"><h2>${t}</h2>${l}<p><a style="color:#FB923C" href="/api/suivi?j=7">Retour au suivi</a></p></body>`;
+      if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(m) || String(b.motdepasse || '') !== String(process.env.STATS_PASS || '')) { res.status(400).send(page("Rien n'a été supprimé", '<p>Le mot de passe ne correspond pas.</p>')); return; }
+      const lignes = [];
+      try {
+        const r = await fetch('https://api.brevo.com/v3/contacts/' + encodeURIComponent(m), { method: 'DELETE', headers: { 'api-key': process.env.BREVO_API_KEY || '', accept: 'application/json' } });
+        lignes.push(r.status === 204 ? 'Supprimé de Brevo.' : r.status === 404 ? 'Déjà absent de Brevo.' : 'Erreur Brevo ' + r.status + ' : réessaie plus tard.');
+      } catch (e) { lignes.push('Erreur Brevo : ' + e.message); }
+      if (redisConfig()) {
+        try {
+          const [c] = await pipeline([['GET', 'brevo_cache']]);
+          const cmds = [['DEL', 'lead:' + m, 'lead_s:' + m, 'crm:' + m, 'rdv:' + m]];
+          if (c) { try { const l = JSON.parse(c); cmds.push(['SET', 'brevo_cache', JSON.stringify(l.filter(x => String(x.email || '').toLowerCase() !== m))]); } catch {} }
+          await pipeline(cmds);
+          lignes.push('Supprimé du suivi et du CRM.');
+        } catch (e) { lignes.push('Erreur Redis : ' + e.message); }
+      }
+      console.log('suivi suppression', m, lignes.join(' | '));
+      res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.send(page('Prospect supprimé : ' + esc(m), '<ul>' + lignes.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>'));
+      return;
+    }
     const PHRASE = 'je veux effacer toutes les statistiques du suivi';
     const norm = x => String(x || '').trim().toLowerCase().replace(/\s+/g, ' ');
     if (norm(b.confirmer) !== PHRASE || String(b.motdepasse || '') !== String(process.env.STATS_PASS || '')) {
@@ -406,6 +430,7 @@ async function afficherFiche(res, email, j) {
 <h1>${esc(nom)}</h1><p class="sub">${esc(email)}${tel ? ' · ' + esc(tel) : ''}${brevo && brevo.createdAt ? ' · inscrit le ' + esc(brevo.createdAt.slice(0, 10)) : debut ? ' · inscrit le ' + esc(heure(debut)) : ''}</p>
 <div class="card"><h2>Ses réponses</h2>${reponses}${note}</div>
 <div class="card"><h2>Son parcours (${evts.length} actions)</h2>${parcours}</div>
+<details class="card"><summary>Supprimer ce prospect</summary><form method="post" action="/api/suivi" onsubmit="return confirm('Supprimer définitivement ${esc(email)} de Brevo, du suivi et du CRM ?')"><input type="hidden" name="action" value="supprimer_prospect"><input type="hidden" name="email" value="${esc(email)}"><p class="note">Définitif : le contact est retiré de Brevo, du suivi et du CRM.</p><p><input name="motdepasse" type="password" placeholder="Mot de passe du suivi" autocomplete="off" style="width:100%;padding:8px;background:#1A1A1E;color:#eee;border:1px solid #333;border-radius:8px"></p><button style="padding:8px 14px;background:#B91C1C;color:#fff;border:0;border-radius:8px">Supprimer</button></form></details>
 </div></body></html>`;
   res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8');
   res.send(html);
