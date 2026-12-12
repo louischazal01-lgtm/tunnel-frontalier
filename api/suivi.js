@@ -55,6 +55,16 @@ function barres(rows, total, couleur) {
   return rows.map(([l, n]) => `<div class="b"><span class="bl">${esc(l)}</span><span class="bt"><i style="width:${Math.max(2, n / max * 100)}%;background:${couleur}"></i></span><span class="bn">${n}${total ? ' · ' + pc(n, total) + ' %' : ''}</span></div>`).join('');
 }
 
+// Version mobile : chaque ligne d'un tableau « resp » devient une carte, chaque cellule reçoit le titre de sa colonne
+function etiqueter(html) {
+  return html.replace(/<table class="resp">([\s\S]*?)<\/table>/g, (m, inner) => {
+    const rows = inner.split(/(?=<tr)/);
+    const heads = ((rows[0] || '').match(/<th[^>]*>([\s\S]*?)<\/th>/g) || []).map(h => h.replace(/<[^>]+>/g, '').replace(/"/g, ''));
+    const out = rows.map((r, i) => { if (i === 0 || !heads.length || r.includes('<th')) return r; let k = 0; return r.replace(/<td(?=[\s>])/g, () => `<td data-l="${heads[k++] || ''}"`); });
+    return '<table class="resp">' + out.join('') + '</table>';
+  });
+}
+
 export default async function handler(req, res) {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Cache-Control', 'no-store, private');
@@ -265,7 +275,7 @@ export default async function handler(req, res) {
   const maintenant = new Date().toISOString();
   const futurs = tousReserves.filter(c => { const o = RDV[c.email] || {}; if (!o.debut || o.debut < maintenant) return false; if (!plage) return true; const r = jourRdv(c); return r >= du && r <= au; })
     .sort((a, b) => RDV[a.email].debut.localeCompare(RDV[b.email].debut));
-  const aVenir = `<div class="card" id="avenir"><h2>Rendez-vous à venir${plage ? ' ' + esc(libPeriode) : ''} (${futurs.length})</h2>${futurs.length ? '<table><tr><th>Rendez-vous</th><th>Type</th><th>Nom</th><th>Téléphone</th><th>E-mail</th><th>Profil</th></tr>' + futurs.map(c => { const a = A(c), seg = a.SEGMENT || ''; return `<tr><td><b>${esc(dateRdv(c))}</b></td><td>${typeRdv(c) === 'gratuit' ? '<span class="seg tiede">Gratuit</span>' : '<span class="seg chaud">Payant 50 €</span>'}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=30">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td></tr>`; }).join('') + '</table>' : '<p class="vide">Aucun rendez-vous à venir enregistré.</p>'}</div>`;
+  const aVenir = `<div class="card" id="avenir"><h2>Rendez-vous à venir${plage ? ' ' + esc(libPeriode) : ''} (${futurs.length})</h2>${futurs.length ? '<table class="resp"><tr><th>Rendez-vous</th><th>Type</th><th>Nom</th><th>Téléphone</th><th>E-mail</th><th>Profil</th></tr>' + futurs.map(c => { const a = A(c), seg = a.SEGMENT || ''; return `<tr><td><b>${esc(dateRdv(c))}</b></td><td>${typeRdv(c) === 'gratuit' ? '<span class="seg tiede">Gratuit</span>' : '<span class="seg chaud">Payant 50 €</span>'}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=30">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td></tr>`; }).join('') + '</table>' : '<p class="vide">Aucun rendez-vous à venir enregistré.</p>'}</div>`;
   const nGratuit = reserves.filter(c => typeRdv(c) === 'gratuit').length, nPayant = reserves.length - nGratuit;
   const affiches = segF === 'rdv' ? reserves : segF ? prospects.filter(c => A(c).SEGMENT === SEGS[segF]) : prospects;
   const ligneP = c => {
@@ -289,7 +299,7 @@ export default async function handler(req, res) {
     const n = { Chaud: 0, 'Tiède': 0, Froid: 0 }; for (const c of liste) if (n[A(c).SEGMENT] !== undefined) n[A(c).SEGMENT]++;
     const detail = [n.Chaud ? n.Chaud + ' chaud' + (n.Chaud > 1 ? 's' : '') : '', n['Tiède'] ? n['Tiède'] + ' tiède' + (n['Tiède'] > 1 ? 's' : '') : '', n.Froid ? n.Froid + ' froid' + (n.Froid > 1 ? 's' : '') : ''].filter(Boolean).join(', ');
     const ouvert = ajdVisible ? j === ajd : idx === 0;
-    return `<details class="jourp"${ouvert ? ' open' : ''}><summary><b>${esc(libJour(j))}${j === ajd ? " (aujourd'hui)" : ''}</b> · ${liste.length} prospect${liste.length > 1 ? 's' : ''}${detail ? ' <span>(' + esc(detail) + ')</span>' : ''}</summary>${liste.length ? `<table>${enTete}${liste.map(ligneP).join('')}</table>` : '<p class="vide">Aucun prospect pour l\'instant aujourd\'hui.</p>'}</details>`;
+    return `<details class="jourp"${ouvert ? ' open' : ''}><summary><b>${esc(libJour(j))}${j === ajd ? " (aujourd'hui)" : ''}</b> · ${liste.length} prospect${liste.length > 1 ? 's' : ''}${detail ? ' <span>(' + esc(detail) + ')</span>' : ''}</summary>${liste.length ? `<table class="resp">${enTete}${liste.map(ligneP).join('')}</table>` : '<p class="vide">Aucun prospect pour l\'instant aujourd\'hui.</p>'}</details>`;
   }).join('');
   const segCompte = s => prospects.filter(c => A(c).SEGMENT === s).length;
 
@@ -317,6 +327,20 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:left;colo
 .leg{color:var(--m);font-size:12px;margin:8px 0 0}.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;vertical-align:-1px}.c1{background:#3A2A20}.c2{background:var(--or)}
 .q{list-style:none;margin:0;padding:0}.q li{padding:8px 0;border-bottom:1px solid var(--bd);font-size:14px}.q span{color:var(--m);font-size:12px;margin-right:10px}
 .note{color:var(--m);font-size:12.5px;margin:10px 0 0}
+@media (max-width:700px){
+.w{padding:16px 12px 40px}h1{font-size:20px}.sub{font-size:13px}
+.per a{padding:6px 11px;font-size:13px}.cal{margin-left:0;border-radius:12px;width:100%}.cal input{font-size:16px}
+.k{grid-template-columns:1fr 1fr;gap:8px}.k div,.k a.kl{padding:12px}.k b{font-size:24px}.k span{font-size:12px}
+.card{padding:14px;border-radius:12px}.g2{grid-template-columns:1fr}.b{grid-template-columns:minmax(90px,1fr) 1fr auto;gap:8px;font-size:13px}
+table.resp,table.resp tbody,table.resp tr,table.resp td{display:block;width:100%}
+table.resp tr:first-child{display:none}
+table.resp tr{border:1px solid var(--bd);border-radius:10px;padding:8px 10px;margin:8px 0;background:var(--s2)}
+.jourp table.resp{padding:0 8px 4px}
+table.resp td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;white-space:normal;text-align:right;word-break:break-word}
+table.resp td::before{content:attr(data-l);color:var(--m);font-size:12px;text-align:left;flex:0 0 auto}
+table.resp td[data-l=""]::before{content:none}
+.jourp summary{padding:10px 12px;font-size:14px}
+}
 </style></head><body><div class="w">
 <h1>Swiss <span>Propulsion</span> · Suivi du tunnel</h1>
 <p class="sub">Nouveau tunnel et page offre. Visiteurs anonymes, prospects depuis le ${esc(DEBUT.split('-').reverse().join('/'))}.</p>
@@ -357,7 +381,7 @@ ${brevoErr ? `<p class="note" style="color:#FB923C">${esc(brevoErr)}</p>` : ''}$
 <p class="note">Actualise la page pour mettre à jour. Pas de cookie, pas d'adresse IP. Clique sur un nom pour voir ses réponses et son parcours (enregistré depuis le 8/12).</p>
 </div></body></html>`;
   res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.send(html);
+  res.send(etiqueter(html));
 }
 
 // ---------- Fiche d'une personne ----------

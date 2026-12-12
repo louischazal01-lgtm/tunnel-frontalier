@@ -350,12 +350,32 @@ button{cursor:pointer}button.p{background:#F26C0D;border-color:#F26C0D;color:#ff
 table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}td{padding:5px 6px;border-bottom:1px solid #222;vertical-align:top}td:first-child{color:#9A9AA2;width:42%}
 .h{font-size:12px;color:#9A9AA2;margin-top:12px;max-height:150px;overflow-y:auto}.act{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
 a{color:#FB923C}.vide{color:#666;font-size:12px;text-align:center;padding:10px}
+.g input,.g select,.g textarea{width:100%;min-width:0}
+.tabs{display:none}
+@media (max-width:700px){
+header{padding:10px 12px;gap:8px}h1{font-size:16px;width:100%}
+#q{flex:1 1 100%;min-width:0!important}
+header button{padding:6px 10px;font-size:13px}
+input,select,textarea{font-size:16px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 12px 0;-webkit-overflow-scrolling:touch;scrollbar-width:none;position:sticky;top:0}
+.tabs button{flex:0 0 auto;border-radius:99px;font-size:13px;padding:6px 12px;white-space:nowrap}
+.tabs button.on{background:#F26C0D;border-color:#F26C0D;color:#fff;font-weight:600}
+.board{display:block;padding:10px 12px;min-height:0}
+.col{max-height:none;border:0;background:transparent}.col h2{display:none}.col .l{padding:0;overflow:visible}
+.card{padding:11px 12px}
+.fond{padding:0;align-items:stretch}
+.fiche{border-radius:0;border:0;min-height:100%;padding:16px 14px 90px;max-width:none}
+.g{grid-template-columns:1fr}
+.act{position:sticky;bottom:0;background:#141417;padding:10px 0;margin-top:10px;border-top:1px solid #222}
+.act button{flex:1}
+td:first-child{width:45%}
+}
 </style></head><body>
 <header><h1>CRM <b>Swiss Propulsion</b></h1>
 <input id="q" placeholder="Rechercher un nom, un e-mail..." style="min-width:220px">
 <span id="rel"></span><span style="flex:1"></span>
 <button id="eod">EOD</button><button id="acc" style="display:none">Accès closer</button><button id="aj">+ Ajouter un prospect</button><button id="rf">Actualiser</button></header>
-<div class="board" id="b"><p class="vide">Chargement...</p></div>
+<div class="tabs" id="tabs"></div><div class="board" id="b"><p class="vide">Chargement...</p></div>
 <div class="fond" id="f"><div class="fiche" id="fi"></div></div>
 <script nonce="${nonce}">
 const LIB={MOTIVATION:'Où en est son projet',POSTE:'Poste',SITUATION:'Situation',DISTANCE:'Distance de la frontière',ECHEANCE:'Quand partir',SEGMENT:'Segment',SOURCE:'Source',RDV_CHOIX:'Choix au rendez-vous',ETAPE:'Dernière étape du test',TELEPHONE:'Téléphone',CLIC_RDV:'Clic sur réserver',RDV_RESERVE:'Rendez-vous Calendly réservé le',NEWSLETTER_OPTIN:'Newsletter'};
@@ -369,9 +389,15 @@ const nomDe=p=>p.nom||[p.attr.PRENOM,p.attr.NOM].filter(Boolean).join(' ')||p.em
 const aRelancer=p=>p.d_next&&p.d_next<=aujourd()&&!['close','perdu','non_qualifie'].includes(p.col);
 async function charger(){const r=await fetch('/api/crm${Q}&data=1',{cache:'no-store'});if(!r.ok){$('#b').textContent='Erreur de chargement.';return}const j=await r.json();COLS=j.colonnes;P=j.prospects;ROLE=j.role;CLOSER=j.closer;$('#acc').style.display=ROLE==='admin'?'':'none';dessiner()}
 async function maj(email,d){const r=await fetch('/api/crm${Q}',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,...d})});if(!r.ok)alert('Enregistrement impossible.');return r.ok}
+const MOB=window.matchMedia('(max-width:700px)');let ONGLET='a_traiter';MOB.addEventListener('change',()=>dessiner());
 function dessiner(){const q=$('#q').value.trim().toLowerCase();const b=$('#b');b.textContent='';
+ const tb=$('#tabs');tb.textContent='';
+ if(MOB.matches){if(!COLS.some(c=>c[0]===ONGLET)&&COLS[0])ONGLET=COLS[0][0];
+  for(const[id,nom]of COLS){const n=P.filter(p=>p.col===id&&(!q||(nomDe(p)+' '+p.email).toLowerCase().includes(q))&&(!filtreRel||aRelancer(p))).length;
+   tb.append(el('button',{class:id===ONGLET?'on':'',onclick:()=>{ONGLET=id;dessiner();window.scrollTo(0,0)}},nom+' · '+n))}
+  const on=tb.querySelector('.on');if(on)on.scrollIntoView({inline:'center',block:'nearest'})}
  const nr=P.filter(aRelancer).length;$('#rel').textContent='';if(nr)$('#rel').append(el('span',{class:'alerte',onclick:()=>{$('#q').value='';filtreRel=!filtreRel;dessiner()}},(filtreRel?'Tout afficher · ':'')+nr+' à relancer aujourd\\'hui'));
- for(const[id,nom]of COLS){const liste=P.filter(p=>p.col===id&&(!q||(nomDe(p)+' '+p.email).toLowerCase().includes(q))&&(!filtreRel||aRelancer(p)));
+ for(const[id,nom]of COLS){if(MOB.matches&&id!==ONGLET)continue;const liste=P.filter(p=>p.col===id&&(!q||(nomDe(p)+' '+p.email).toLowerCase().includes(q))&&(!filtreRel||aRelancer(p)));
   const l=el('div',{class:'l'});const c=el('div',{class:'col'},el('h2',{},nom,el('span',{},liste.length)),l);
   c.addEventListener('dragover',e=>{e.preventDefault();c.classList.add('drop')});c.addEventListener('dragleave',()=>c.classList.remove('drop'));
   c.addEventListener('drop',async e=>{e.preventDefault();c.classList.remove('drop');const m=e.dataTransfer.getData('text/plain');const p=P.find(x=>x.email===m);if(!p||p.col===id)return;const av=p.col;p.col=id;if(id==='contacte'&&!p.d_msg)p.d_msg=aujourd();dessiner();if(!await maj(m,{col:id})){p.col=av;dessiner()}});
