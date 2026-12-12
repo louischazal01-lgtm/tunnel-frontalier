@@ -414,15 +414,15 @@ function render(){
       S.profil=true;
       if(seg==='chaud'){
         S.q="Votre projet correspond à l'accompagnement.";
-        S.help="Je vous propose un appel gratuit de 30 minutes pour en parler et voir comment on peut avancer ensemble.";
-        S.opts=[['rdv_now', CLOSER_CAL ? "Réserver mon appel gratuit" : "Être rappelé pour un appel gratuit"],['rdv_later',"Plus tard, je préfère d'abord découvrir"]];
+        S.help="Je vous propose un appel découverte Swiss Propulsion de 30 minutes pour en parler et voir comment on peut avancer ensemble.";
+        S.opts=[['rdv_now', CLOSER_CAL ? "Réserver mon appel découverte Swiss Propulsion" : "Être rappelé pour un appel découverte Swiss Propulsion"],['rdv_later',"Plus tard, je préfère d'abord découvrir"]];
         S.price=false;
       } else {
         S.q="Comment souhaitez-vous avancer ?";
         S.help="";
         S.opts=[
           ['rdv_now',"Consultation personnalisée : 45 min (50 €)",'',"Analyse de votre dossier, de votre canton cible et de vos chances réelles. Vous repartez avec un plan, que vous travailliez avec moi ou non. Les 50 € sont déduits si vous démarrez l'accompagnement dans les 15 jours."],
-          ['rdv_decouverte',"Découvrir l'accompagnement (appel gratuit)",'',"Un court échange, uniquement pour vous présenter l'accompagnement et répondre à vos questions."],
+          ['rdv_decouverte',"Appel découverte Swiss Propulsion",'',"Un court échange, uniquement pour vous présenter l'accompagnement et répondre à vos questions."],
           ['voir_offre',"Voir l'accompagnement en ligne"]
         ];
         S.price=false;
@@ -494,7 +494,7 @@ function render(){
       html=`<div class="step">
         <div class="mark" style="padding:30px 0 34px"><div class="name">${BRAND.name}</div><div class="sub">${BRAND.sub}</div></div>
         <h1 style="text-align:center">C'est noté${first?', '+esc(first):''}.</h1>
-        <p class="lede" style="text-align:center">Un conseiller vous appelle sous 24 heures ouvrées au numéro indiqué, pour votre appel gratuit.</p>
+        <p class="lede" style="text-align:center">Un conseiller vous appelle sous 24 heures ouvrées au numéro indiqué, pour votre appel découverte Swiss Propulsion.</p>
         ${giftHTML()}
         <a class="btn ghost" href="/offre?v=1" rel="noopener">Découvrir l'accompagnement en attendant</a>
       </div>`;
@@ -518,7 +518,7 @@ function render(){
     } else if(D.rdv==='rdv_now' || D.rdv==='rdv_decouverte'){
       html=`<div class="step">
         <h2 style="margin-bottom:8px">Parfait${first?', '+esc(first):''}. Choisissez votre créneau.</h2>
-        <p class="help" style="margin-bottom:18px">${appelGratuit() ? "Appel gratuit d'une heure en visio, pour vous présenter l'accompagnement et répondre à vos questions. Vous recevez la confirmation par e-mail." : "45 minutes en visio, en tête-à-tête. Je reviens vers vous par email en parallèle."}</p>
+        <p class="help" style="margin-bottom:18px">${appelGratuit() ? "Appel découverte Swiss Propulsion d'une heure en visio, pour vous présenter l'accompagnement et répondre à vos questions. Vous recevez la confirmation par e-mail." : "45 minutes en visio, en tête-à-tête. Je reviens vers vous par email en parallèle."}</p>
         <div class="cal-wrap"><div id="cal-embed"><div class="cal-loading">Chargement des créneaux…</div></div></div>
         <button class="btn ghost" data-later>Plus tard, je préfère d'abord découvrir</button>
         <p class="help" style="text-align:center;margin-top:14px">Votre cadeau : <a href="/guide-7-erreurs.pdf" target="_blank" rel="noopener" data-gift style="color:var(--gold-hi)">le guide des 7 erreurs (PDF)</a></p>
