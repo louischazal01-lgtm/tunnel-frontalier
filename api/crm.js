@@ -397,7 +397,7 @@ const prenomMoi=()=>{if(ROLE==='admin')return 'Raphaël';const n=String(MOI||'')
 function waNum(t){let d=String(t||'').replace(/[^\\d+]/g,'');if(d.startsWith('+'))d=d.slice(1);else if(d.startsWith('00'))d=d.slice(2);else if(/^0\\d{9}$/.test(d))d='33'+d.slice(1);return d.replace(/\\D/g,'').length>=8?d.replace(/\\D/g,''):''}
 function prenomDe(p){const a=p.attr||{};const x=String(a.PRENOM||nomDe(p)||'').trim().split(/\\s+/)[0]||'';return x.toLowerCase().replace(/(^|-)(.)/g,(m,a,c)=>a+c.toUpperCase())}
 function msgWA(p){const pr=prenomDe(p);
- return 'Bonjour'+(pr?' '+pr:'')+" c'est Théo de l'équipe de Raphaël pour partir travailler en Suisse, vous avez montré votre intérêt c'est pour cela que je vous contacte, quand est-ce que vous seriez disponible pour un appel de 15 min de sorte à ce que vous me présentiez un petit peu votre situation et vos projets futurs ?"}
+ return 'Bonjour'+(pr?' '+pr:'')+", c'est Raphaël Esparon. J'accompagne les cadres français qui souhaitent décrocher un poste en Suisse, et vous avez répondu à mon questionnaire, merci. Seriez-vous disponible pour un appel de 15 minutes cette semaine ? Vous pourriez me présenter votre situation et votre projet, et je vous dirai comment je peux vous aider."}
 const lienWA=(p,txt)=>'https://wa.me/'+waNum(p.attr.TELEPHONE||p.tel)+'?text='+encodeURIComponent(txt);
 function noterWA(p){const d={wa:1};if(p.col==='a_traiter'){d.col='contacte';p.col='contacte';if(!p.d_msg)p.d_msg=aujourd()}maj(p.email,d).then(()=>{if(!cur)charger()})}
 async function maj(email,d){const r=await fetch('/api/crm${Q}',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,...d})});if(!r.ok)alert('Enregistrement impossible.');return r.ok}
