@@ -69,7 +69,10 @@ export default async function handler(req, res) {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Cache-Control', 'no-store, private');
   res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  const nonce = crypto.randomBytes(16).toString('base64');
+  res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`);
+  // Tirer vers le bas en haut de page pour actualiser (mobile)
+  const PTR = `<style>#ptr{height:0;overflow:hidden;text-align:center;font-size:13px;color:#9A8F87;line-height:44px;transition:height .15s}html,body{overscroll-behavior-y:contain}</style><script nonce="${nonce}">(function(){var y0=null,d=0,ind=document.createElement('div');ind.id='ptr';document.body.prepend(ind);function modal(){var f=document.getElementById('f');return f&&f.style.display==='flex'}addEventListener('touchstart',function(e){y0=(window.scrollY<=0&&!modal())?e.touches[0].clientY:null;d=0},{passive:true});addEventListener('touchmove',function(e){if(y0===null)return;d=e.touches[0].clientY-y0;if(d>0){ind.style.height=Math.min(d/2,64)+'px';ind.textContent=d>130?'↻ Relâchez pour actualiser':'↓ Tirez pour actualiser'}},{passive:true});addEventListener('touchend',function(){if(y0===null)return;y0=null;if(d>130){ind.style.height='44px';ind.textContent='Actualisation…';location.reload()}else{ind.style.height='0'}});})();</script>`;
 
   const USER = process.env.STATS_USER || '', PASS = process.env.STATS_PASS || '';
   const h = req.headers.authorization || '';
@@ -146,7 +149,7 @@ export default async function handler(req, res) {
 
   // ---------- Fiche d'une personne : réponses et parcours détaillé ----------
   const fiche = url.searchParams.get('p');
-  if (fiche) { await afficherFiche(res, String(fiche).trim().toLowerCase().slice(0, 200), url.searchParams.get('j') || '30'); return; }
+  if (fiche) { await afficherFiche(res, String(fiche).trim().toLowerCase().slice(0, 200), url.searchParams.get('j') || '30', PTR); return; }
   const nbJours = [1, 7, 30, 90].includes(+url.searchParams.get('j')) ? +url.searchParams.get('j') : 7;
   // Plage libre (calendrier) : ?du=AAAA-MM-JJ&au=AAAA-MM-JJ, sinon les raccourcis 1 / 7 / 30 / 90 jours
   const okDate = x => /^\d{4}-\d{2}-\d{2}$/.test(x || '') && !isNaN(Date.parse(x + 'T12:00:00Z'));
@@ -379,7 +382,7 @@ ${brevoErr ? `<p class="note" style="color:#FB923C">${esc(brevoErr)}</p>` : ''}$
 <button style="padding:8px 14px;background:#8A3F0B;color:#fff;border:0;border-radius:8px">Remettre à zéro</button>
 </form></details>
 <p class="note">Actualise la page pour mettre à jour. Pas de cookie, pas d'adresse IP. Clique sur un nom pour voir ses réponses et son parcours (enregistré depuis le 8/12).</p>
-</div></body></html>`;
+</div>${PTR}</body></html>`;
   res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8');
   res.send(etiqueter(html));
 }
@@ -409,7 +412,7 @@ function decrire(x) {
   }
 }
 
-async function afficherFiche(res, email, j) {
+async function afficherFiche(res, email, j, PTR = '') {
   let rep = null, debut = null, sids = [], evts = [], brevo = null;
   if (redisConfig()) {
     try {
@@ -464,7 +467,7 @@ async function afficherFiche(res, email, j) {
 <div class="card"><h2>Ses réponses</h2>${reponses}${note}</div>
 <div class="card"><h2>Son parcours (${evts.length} actions)</h2>${parcours}</div>
 <details class="card"><summary>Supprimer ce prospect</summary><form method="post" action="/api/suivi" onsubmit="return confirm('Supprimer définitivement ${esc(email)} de Brevo, du suivi et du CRM ?')"><input type="hidden" name="action" value="supprimer_prospect"><input type="hidden" name="email" value="${esc(email)}"><p class="note">Définitif : le contact est retiré de Brevo, du suivi et du CRM.</p><p><input name="motdepasse" type="password" placeholder="Mot de passe du suivi" autocomplete="off" style="width:100%;padding:8px;background:#1A1A1E;color:#eee;border:1px solid #333;border-radius:8px"></p><button style="padding:8px 14px;background:#B91C1C;color:#fff;border:0;border-radius:8px">Supprimer</button></form></details>
-</div></body></html>`;
+</div>${PTR}</body></html>`;
   res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8');
   res.send(html);
 }

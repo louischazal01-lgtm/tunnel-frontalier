@@ -355,6 +355,7 @@ a{color:#FB923C}.vide{color:#666;font-size:12px;text-align:center;padding:10px}
 a.wa{display:inline-block;margin-top:8px;background:#128C4A;color:#fff;text-decoration:none;font-size:12px;font-weight:600;padding:4px 10px;border-radius:99px}a.wa:hover{background:#0F7A40}
 .wab{margin-top:14px;padding:12px;border:1px solid #1F5E3A;border-radius:12px;background:#0F1A14}.wab textarea{width:100%;margin-top:6px}a.wa.grand{display:block;text-align:center;font-size:15px;padding:10px;border-radius:10px;margin-top:10px}
 .tabs{display:none}
+#ptr{height:0;overflow:hidden;text-align:center;font-size:13px;color:#9A8F87;line-height:44px;transition:height .15s}html,body{overscroll-behavior-y:contain}
 @media (max-width:700px){
 header{padding:10px 12px;gap:8px}h1{font-size:16px;width:100%}
 #q{flex:1 1 100%;min-width:0!important}
@@ -477,6 +478,7 @@ async function ouvrirEOD(dateChoisie){const fi=$('#fi');fi.textContent='';cur=nu
   R.length?el('div',{class:'m'},'7 derniers rapports : '+(tot.faits||0)+' appels faits sur '+(tot.prevus||0)+' prévus, '+(tot.no_show||0)+' no show, '+(tot.closes||0)+' ventes, '+(tot.ca||0)+' € encaissés.'):null,
   R.length?el('div',{style:'overflow-x:auto'},hist):null)}
 $('#eod').addEventListener('click',()=>ouvrirEOD());
+(function(){var y0=null,d=0,ind=document.createElement('div');ind.id='ptr';document.body.prepend(ind);function modal(){var f=document.getElementById('f');return f&&f.style.display==='flex'}addEventListener('touchstart',function(e){y0=(window.scrollY<=0&&!modal())?e.touches[0].clientY:null;d=0},{passive:true});addEventListener('touchmove',function(e){if(y0===null)return;d=e.touches[0].clientY-y0;if(d>0){ind.style.height=Math.min(d/2,64)+'px';ind.textContent=d>130?'↻ Relâchez pour actualiser':'↓ Tirez pour actualiser'}},{passive:true});addEventListener('touchend',function(){if(y0===null)return;y0=null;if(d>130){ind.style.height='44px';ind.textContent='Actualisation…';Promise.resolve(charger()).finally(function(){ind.style.height='0'})}else{ind.style.height='0'}});})();
 charger();setInterval(()=>{if(!cur)charger()},120000);
 </script></body></html>`;
 }
