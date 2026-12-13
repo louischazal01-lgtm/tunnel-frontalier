@@ -396,10 +396,8 @@ let MOI='';
 const prenomMoi=()=>{if(ROLE==='admin')return 'Raphaël';const n=String(MOI||'');if(/^th[eé]o/i.test(n))return 'Théo';const x=n.split(/[\\s._-]|(?=[A-Z])/).filter(Boolean)[0]||n;return x.charAt(0).toUpperCase()+x.slice(1)};
 function waNum(t){let d=String(t||'').replace(/[^\\d+]/g,'');if(d.startsWith('+'))d=d.slice(1);else if(d.startsWith('00'))d=d.slice(2);else if(/^0\\d{9}$/.test(d))d='33'+d.slice(1);return d.replace(/\\D/g,'').length>=8?d.replace(/\\D/g,''):''}
 function prenomDe(p){const a=p.attr||{};const x=String(a.PRENOM||nomDe(p)||'').trim().split(/\\s+/)[0]||'';return x.toLowerCase().replace(/(^|-)(.)/g,(m,a,c)=>a+c.toUpperCase())}
-function msgWA(p){const pr=prenomDe(p),moi=prenomMoi(),bj='Bonjour'+(pr?' '+pr:'')+", c'est "+moi+' de Swiss Propulsion.';
- if(p.rdv&&p.rdv.debut&&new Date(p.rdv.debut)>new Date()){const d=new Date(p.rdv.debut);const j=d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:'Europe/Paris'});const h=d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'});
-  return bj+' Je vous confirme notre rendez-vous du '+j+' à '+h+" (heure de Paris). N'hésitez pas à me répondre ici si vous avez la moindre question d'ici là."}
- return bj+" Merci d'avoir répondu à notre questionnaire sur votre projet de poste en Suisse. J'aimerais échanger quelques minutes avec vous pour faire le point sur votre situation. Quand seriez-vous disponible pour un court appel ?"}
+function msgWA(p){const pr=prenomDe(p);
+ return 'Bonjour'+(pr?' '+pr:'')+" c'est Théo de l'équipe de Raphaël pour partir travailler en Suisse, vous avez montré votre intérêt c'est pour cela que je vous contacte, quand est-ce que vous seriez disponible pour un appel de 15 min de sorte à ce que vous me présentiez un petit peu votre situation et vos projets futurs ?"}
 const lienWA=(p,txt)=>'https://wa.me/'+waNum(p.attr.TELEPHONE||p.tel)+'?text='+encodeURIComponent(txt);
 function noterWA(p){const d={wa:1};if(p.col==='a_traiter'){d.col='contacte';p.col='contacte';if(!p.d_msg)p.d_msg=aujourd()}maj(p.email,d).then(()=>{if(!cur)charger()})}
 async function maj(email,d){const r=await fetch('/api/crm${Q}',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,...d})});if(!r.ok)alert('Enregistrement impossible.');return r.ok}
