@@ -244,6 +244,7 @@ export default async function handler(req, res) {
       set.push('source', String(b.source || 'Ajout manuel').slice(0, 80));
       hist.unshift({ t: Date.now(), a: 'Ajouté à la main', par: qui.nom });
     }
+    if (b.wa) hist.unshift({ t: Date.now(), a: 'Message WhatsApp envoyé', par: qui.nom });
     if (b.col !== undefined) {
       if (!COLS.has(b.col)) { res.status(400).json({ error: 'colonne' }); return; }
       if (cur.col !== b.col) {
@@ -351,6 +352,8 @@ table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}td{padd
 .h{font-size:12px;color:#9A9AA2;margin-top:12px;max-height:150px;overflow-y:auto}.act{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
 a{color:#FB923C}.vide{color:#666;font-size:12px;text-align:center;padding:10px}
 .g input,.g select,.g textarea{width:100%;min-width:0}
+a.wa{display:inline-block;margin-top:8px;background:#128C4A;color:#fff;text-decoration:none;font-size:12px;font-weight:600;padding:4px 10px;border-radius:99px}a.wa:hover{background:#0F7A40}
+.wab{margin-top:14px;padding:12px;border:1px solid #1F5E3A;border-radius:12px;background:#0F1A14}.wab textarea{width:100%;margin-top:6px}a.wa.grand{display:block;text-align:center;font-size:15px;padding:10px;border-radius:10px;margin-top:10px}
 .tabs{display:none}
 @media (max-width:700px){
 header{padding:10px 12px;gap:8px}h1{font-size:16px;width:100%}
@@ -387,7 +390,18 @@ const fd=s=>s?new Date(s).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-dig
 const fdh=s=>{if(!s)return'';const d=new Date(s);return d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',timeZone:'Europe/Paris'})+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'})};
 const nomDe=p=>p.nom||[p.attr.PRENOM,p.attr.NOM].filter(Boolean).join(' ')||p.email;
 const aRelancer=p=>p.d_next&&p.d_next<=aujourd()&&!['close','perdu','non_qualifie'].includes(p.col);
-async function charger(){const r=await fetch('/api/crm${Q}&data=1',{cache:'no-store'});if(!r.ok){$('#b').textContent='Erreur de chargement.';return}const j=await r.json();COLS=j.colonnes;P=j.prospects;ROLE=j.role;CLOSER=j.closer;$('#acc').style.display=ROLE==='admin'?'':'none';dessiner()}
+async function charger(){const r=await fetch('/api/crm${Q}&data=1',{cache:'no-store'});if(!r.ok){$('#b').textContent='Erreur de chargement.';return}const j=await r.json();COLS=j.colonnes;P=j.prospects;ROLE=j.role;MOI=j.nom;CLOSER=j.closer;$('#acc').style.display=ROLE==='admin'?'':'none';dessiner()}
+// ---------- WhatsApp : ouvre la conversation avec le numéro et un message prêt ----------
+let MOI='';
+const prenomMoi=()=>{if(ROLE==='admin')return 'Raphaël';const n=String(MOI||'');if(/^th[eé]o/i.test(n))return 'Théo';const x=n.split(/[\\s._-]|(?=[A-Z])/).filter(Boolean)[0]||n;return x.charAt(0).toUpperCase()+x.slice(1)};
+function waNum(t){let d=String(t||'').replace(/[^\\d+]/g,'');if(d.startsWith('+'))d=d.slice(1);else if(d.startsWith('00'))d=d.slice(2);else if(/^0\\d{9}$/.test(d))d='33'+d.slice(1);return d.replace(/\\D/g,'').length>=8?d.replace(/\\D/g,''):''}
+function prenomDe(p){const a=p.attr||{};const x=String(a.PRENOM||nomDe(p)||'').trim().split(/\\s+/)[0]||'';return x.toLowerCase().replace(/(^|-)(.)/g,(m,a,c)=>a+c.toUpperCase())}
+function msgWA(p){const pr=prenomDe(p),moi=prenomMoi(),bj='Bonjour'+(pr?' '+pr:'')+", c'est "+moi+' de Swiss Propulsion.';
+ if(p.rdv&&p.rdv.debut&&new Date(p.rdv.debut)>new Date()){const d=new Date(p.rdv.debut);const j=d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:'Europe/Paris'});const h=d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'});
+  return bj+' Je vous confirme notre rendez-vous du '+j+' à '+h+" (heure de Paris). N'hésitez pas à me répondre ici si vous avez la moindre question d'ici là."}
+ return bj+" Merci d'avoir répondu à notre questionnaire sur votre projet de poste en Suisse. J'aimerais échanger quelques minutes avec vous pour faire le point sur votre situation. Quand seriez-vous disponible pour un court appel ?"}
+const lienWA=(p,txt)=>'https://wa.me/'+waNum(p.attr.TELEPHONE||p.tel)+'?text='+encodeURIComponent(txt);
+function noterWA(p){const d={wa:1};if(p.col==='a_traiter'){d.col='contacte';p.col='contacte';if(!p.d_msg)p.d_msg=aujourd()}maj(p.email,d).then(()=>{if(!cur)charger()})}
 async function maj(email,d){const r=await fetch('/api/crm${Q}',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,...d})});if(!r.ok)alert('Enregistrement impossible.');return r.ok}
 const MOB=window.matchMedia('(max-width:700px)');let ONGLET='a_traiter';MOB.addEventListener('change',()=>dessiner());
 function dessiner(){const q=$('#q').value.trim().toLowerCase();const b=$('#b');b.textContent='';
@@ -405,7 +419,8 @@ function dessiner(){const q=$('#q').value.trim().toLowerCase();const b=$('#b');b
   for(const p of liste){const a=p.attr,seg=String(a.SEGMENT||'').toLowerCase();
    const k=el('div',{class:'card',draggable:'true',ondragstart:e=>e.dataTransfer.setData('text/plain',p.email),onclick:()=>ouvrir(p)},
     el('div',{class:'n'},nomDe(p)),el('div',{class:'m'},'Intérêt le '+(fd(p.cree)||'?')+(a.SOURCE||p.source?' · '+(a.SOURCE||p.source):'')),
-    el('div',{},seg?el('span',{class:'tag t-'+(seg.startsWith('chaud')?'chaud':seg.startsWith('ti')?'tiede':'froid')},a.SEGMENT):null,(p.rdv&&p.rdv.debut)?el('span',{class:'tag'},'RDV '+fdh(p.rdv.debut)+(p.rdv.type==='gratuit'?' · gratuit':p.rdv.type==='payant'?' · 50 €':'')):a.RDV_RESERVE?el('span',{class:'tag',title:'Date à laquelle le rendez-vous a été réservé'},'Réservé le '+fd(a.RDV_RESERVE)):null,aRelancer(p)?el('span',{class:'tag t-rel'},'À relancer'):p.d_next?el('span',{class:'tag'},'Relance '+fd(p.d_next)):null));
+    el('div',{},seg?el('span',{class:'tag t-'+(seg.startsWith('chaud')?'chaud':seg.startsWith('ti')?'tiede':'froid')},a.SEGMENT):null,(p.rdv&&p.rdv.debut)?el('span',{class:'tag'},'RDV '+fdh(p.rdv.debut)+(p.rdv.type==='gratuit'?' · gratuit':p.rdv.type==='payant'?' · 50 €':'')):a.RDV_RESERVE?el('span',{class:'tag',title:'Date à laquelle le rendez-vous a été réservé'},'Réservé le '+fd(a.RDV_RESERVE)):null,aRelancer(p)?el('span',{class:'tag t-rel'},'À relancer'):p.d_next?el('span',{class:'tag'},'Relance '+fd(p.d_next)):null),
+    waNum(a.TELEPHONE||p.tel)?el('a',{class:'wa',href:lienWA(p,msgWA(p)),target:'_blank',rel:'noopener',onclick:e=>{e.stopPropagation();noterWA(p)}},'WhatsApp'):null);
    l.append(k)}
   b.append(c)}}
 let filtreRel=false;
@@ -417,6 +432,8 @@ function ouvrir(p){cur=p;const a=p.attr,fi=$('#fi');fi.textContent='';
  fi.append(el('h3',{},nomDe(p)),el('div',{class:'m'},p.email,tel?' · ':'',tel?el('a',{href:'tel:'+tel.replace(/\\s/g,'')},tel):null),
   el('div',{class:'m',style:'margin-top:4px'},'Intérêt manifesté le '+(fd(p.cree)||'?')+' · ',el('a',{href:'/api/suivi?p='+encodeURIComponent(p.email),target:'_blank',rel:'noopener'},'Parcours détaillé')),
   (p.rdv&&p.rdv.debut)?el('div',{class:'m',style:'margin-top:4px;color:#FB923C'},'Rendez-vous Calendly le '+fdh(p.rdv.debut)+' (heure de Paris)'+(p.rdv.type==='gratuit'?', appel gratuit':p.rdv.type==='payant'?', consultation 50 €':'')):(a.RDV_RESERVE?el('div',{class:'m',style:'margin-top:4px'},'Rendez-vous réservé sur Calendly le '+fd(a.RDV_RESERVE)+' (date et heure du rendez-vous : voir Calendly)'):null),
+  waNum(tel)?(()=>{const t=el('textarea',{rows:'4'});t.value=msgWA(p);const lk=el('a',{class:'wa grand',href:lienWA(p,t.value),target:'_blank',rel:'noopener',onclick:()=>{lk.href=lienWA(p,t.value);noterWA(p)}},'Envoyer sur WhatsApp');t.addEventListener('input',()=>{lk.href=lienWA(p,t.value)});
+   return el('div',{class:'wab'},el('div',{class:'m'},'Message WhatsApp (modifiable avant envoi)'),t,lk)})():el('div',{class:'m',style:'margin-top:10px'},'Pas de numéro de téléphone pour WhatsApp.'),
   el('div',{class:'g'},el('label',{class:'w'},'Colonne',sel),champ('Premier message','d_msg','date',p.d_msg),champ('Relance 1','d_r1','date',p.d_r1),champ('Relance 2','d_r2','date',p.d_r2),champ('Prochaine relance (alerte)','d_next','date',p.d_next),
    p.brevo?null:champ('Nom','nom','text',p.nom),p.brevo?null:champ('Téléphone','tel','text',p.tel),champ('Montant closé (€)','montant','text',p.montant),champ('Notes','notes','textarea',p.notes,true)),
   Object.keys(a).length||p.rep?el('div',{},el('div',{class:'m',style:'margin-top:14px'},'Réponses au questionnaire'),tb):'',
