@@ -353,6 +353,7 @@ table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}td{padd
 a{color:#FB923C}.vide{color:#666;font-size:12px;text-align:center;padding:10px}
 .g input,.g select,.g textarea{width:100%;min-width:0}
 a.wa{display:inline-block;margin-top:8px;background:#128C4A;color:#fff;text-decoration:none;font-size:12px;font-weight:600;padding:4px 10px;border-radius:99px}a.wa:hover{background:#0F7A40}
+.wav{display:flex;gap:6px;margin-top:8px}.wav button{border-radius:99px;font-size:12px;padding:4px 10px}.wav button.on{background:#128C4A;border-color:#128C4A;color:#fff}
 .wab{margin-top:14px;padding:12px;border:1px solid #1F5E3A;border-radius:12px;background:#0F1A14}.wab textarea{width:100%;margin-top:6px}a.wa.grand{display:block;text-align:center;font-size:15px;padding:10px;border-radius:10px;margin-top:10px}
 .tabs{display:none}
 #ptr{height:0;overflow:hidden;text-align:center;font-size:13px;color:#9A8F87;line-height:44px;transition:height .15s}html,body{overscroll-behavior-y:contain}
@@ -397,8 +398,10 @@ let MOI='';
 const prenomMoi=()=>{if(ROLE==='admin')return 'Raphaël';const n=String(MOI||'');if(/^th[eé]o/i.test(n))return 'Théo';const x=n.split(/[\\s._-]|(?=[A-Z])/).filter(Boolean)[0]||n;return x.charAt(0).toUpperCase()+x.slice(1)};
 function waNum(t){let d=String(t||'').replace(/[^\\d+]/g,'');if(d.startsWith('+'))d=d.slice(1);else if(d.startsWith('00'))d=d.slice(2);else if(/^0\\d{9}$/.test(d))d='33'+d.slice(1);return d.replace(/\\D/g,'').length>=8?d.replace(/\\D/g,''):''}
 function prenomDe(p){const a=p.attr||{};const x=String(a.PRENOM||nomDe(p)||'').trim().split(/\\s+/)[0]||'';return x.toLowerCase().replace(/(^|-)(.)/g,(m,a,c)=>a+c.toUpperCase())}
-function msgWA(p){const pr=prenomDe(p);
- return 'Bonjour'+(pr?' '+pr:'')+", c'est Raphaël Esparon. Vous avez manifesté votre intérêt pour un projet professionnel en Suisse en remplissant mon questionnaire, et je vous en remercie. Seriez-vous disponible pour un échange téléphonique de 15 minutes avec Théo, de mon équipe ? Ce serait l'occasion de lui présenter votre situation et vos projets, afin que nous puissions vous orienter au mieux."}
+// Deux versions : Raphaël (par défaut quand l'admin est connecté) et Théo (par défaut pour le closer)
+function msgWA(p,qui){const pr=prenomDe(p),bj='Bonjour'+(pr?' '+pr:'')+', ';qui=qui||(ROLE==='admin'?'raphael':'theo');
+ if(qui==='theo')return bj+"c'est Théo, de l'équipe de Raphaël Esparon. Vous avez manifesté votre intérêt pour un projet professionnel en Suisse en remplissant notre questionnaire, et nous vous en remercions. Seriez-vous disponible pour un échange téléphonique de 15 minutes ? Ce serait l'occasion de me présenter votre situation et vos projets, afin que nous puissions vous orienter au mieux.";
+ return bj+"c'est Raphaël Esparon. Vous avez manifesté votre intérêt pour un projet professionnel en Suisse en remplissant mon questionnaire, et je vous en remercie. Seriez-vous disponible pour un échange téléphonique de 15 minutes avec Théo, de mon équipe ? Ce serait l'occasion de lui présenter votre situation et vos projets, afin que nous puissions vous orienter au mieux."}
 const lienWA=(p,txt)=>'https://wa.me/'+waNum(p.attr.TELEPHONE||p.tel)+'?text='+encodeURIComponent(txt);
 function noterWA(p){const d={wa:1};if(p.col==='a_traiter'){d.col='contacte';p.col='contacte';if(!p.d_msg)p.d_msg=aujourd()}maj(p.email,d).then(()=>{if(!cur)charger()})}
 async function maj(email,d){const r=await fetch('/api/crm${Q}',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,...d})});if(!r.ok)alert('Enregistrement impossible.');return r.ok}
@@ -432,7 +435,8 @@ function ouvrir(p){cur=p;const a=p.attr,fi=$('#fi');fi.textContent='';
   el('div',{class:'m',style:'margin-top:4px'},'Intérêt manifesté le '+(fd(p.cree)||'?')+' · ',el('a',{href:'/api/suivi?p='+encodeURIComponent(p.email),target:'_blank',rel:'noopener'},'Parcours détaillé')),
   (p.rdv&&p.rdv.debut)?el('div',{class:'m',style:'margin-top:4px;color:#FB923C'},'Rendez-vous Calendly le '+fdh(p.rdv.debut)+' (heure de Paris)'+(p.rdv.type==='gratuit'?', appel gratuit':p.rdv.type==='payant'?', consultation 50 €':'')):(a.RDV_RESERVE?el('div',{class:'m',style:'margin-top:4px'},'Rendez-vous réservé sur Calendly le '+fd(a.RDV_RESERVE)+' (date et heure du rendez-vous : voir Calendly)'):null),
   waNum(tel)?(()=>{const t=el('textarea',{rows:'4'});t.value=msgWA(p);const lk=el('a',{class:'wa grand',href:lienWA(p,t.value),target:'_blank',rel:'noopener',onclick:()=>{lk.href=lienWA(p,t.value);noterWA(p)}},'Envoyer sur WhatsApp');t.addEventListener('input',()=>{lk.href=lienWA(p,t.value)});
-   return el('div',{class:'wab'},el('div',{class:'m'},'Message WhatsApp (modifiable avant envoi)'),t,lk)})():el('div',{class:'m',style:'margin-top:10px'},'Pas de numéro de téléphone pour WhatsApp.'),
+   return el('div',{class:'wab'},el('div',{class:'m'},'Message WhatsApp (modifiable avant envoi)'),
+     (()=>{const v=el('div',{class:'wav'});const def=ROLE==='admin'?'raphael':'theo';for(const[id,l]of [['raphael','Version Raphaël'],['theo','Version Théo']]){const bt=el('button',{class:id===def?'on':'',onclick:()=>{t.value=msgWA(p,id);lk.href=lienWA(p,t.value);v.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===bt))}},l);v.append(bt)}return v})(),t,lk)})():el('div',{class:'m',style:'margin-top:10px'},'Pas de numéro de téléphone pour WhatsApp.'),
   el('div',{class:'g'},el('label',{class:'w'},'Colonne',sel),champ('Premier message','d_msg','date',p.d_msg),champ('Relance 1','d_r1','date',p.d_r1),champ('Relance 2','d_r2','date',p.d_r2),champ('Prochaine relance (alerte)','d_next','date',p.d_next),
    p.brevo?null:champ('Nom','nom','text',p.nom),p.brevo?null:champ('Téléphone','tel','text',p.tel),champ('Montant closé (€)','montant','text',p.montant),champ('Notes','notes','textarea',p.notes,true)),
   Object.keys(a).length||p.rep?el('div',{},el('div',{class:'m',style:'margin-top:14px'},'Réponses au questionnaire'),tb):'',
