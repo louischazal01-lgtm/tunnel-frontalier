@@ -4,6 +4,7 @@
 // Garde aussi les réponses complètes et l'identifiant de visite (pour le parcours détaillé du suivi).
 import { pipeline, redisConfig, PARCOURS } from '../lib/redis.js';
 import { rejouerBrevo } from '../lib/leads.js';
+import { alerteProspect } from '../lib/telegram.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -114,6 +115,8 @@ export default async function handler(req, res) {
   }
   // Brevo répond : on renvoie quelques envois restés en attente pendant une panne
   if (ok) { try { await rejouerBrevo(15); } catch {} }
+  // Alerte Telegram (une seule fois) dès qu'un chaud ou un tiède a laissé son numéro
+  if (attributes.TELEPHONE && process.env.TELEGRAM_BOT_TOKEN) { try { await alerteProspect(email, attributes); } catch {} }
   // On ne renvoie jamais de détail interne (statut/erreur Brevo) au client
   res.status(200).json({ ok });
 }
