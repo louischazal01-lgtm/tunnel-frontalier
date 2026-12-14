@@ -29,14 +29,51 @@ function verifSignature(entete, brut, cle) {
   return a.length === b.length && crypto.timingSafeEqual(a, b) ? '' : 'signature_differente';
 }
 
+// Clé de signature du webhook de Théo : dérivée de son jeton Calendly (CALENDLY_TOKEN_THEO), rien d'autre à régler
+function cleTheo() {
+  if (process.env.CALENDLY_SIGNING_KEY_THEO) return process.env.CALENDLY_SIGNING_KEY_THEO.trim();
+  const t = (process.env.CALENDLY_TOKEN_THEO || '').trim();
+  return t ? crypto.createHash('sha256').update('calendly-sig:' + t).digest('hex') : '';
+}
+
+// Branchement du webhook de Théo, une seule fois : ouvrir /api/calendly?brancher=<CRM_CLE>
+async function brancherTheo(req, res) {
+  const cle = process.env.CRM_CLE || '';
+  const a = Buffer.from(String(req.query?.brancher || '')), b = Buffer.from(cle);
+  if (!cle || a.length !== b.length || !crypto.timingSafeEqual(a, b)) { res.status(404).send('Introuvable'); return; }
+  const token = (process.env.CALENDLY_TOKEN_THEO || '').trim();
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  if (!token) { res.status(200).send("Il manque la variable CALENDLY_TOKEN_THEO sur Vercel (puis redéployer)."); return; }
+  const H = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+  try {
+    const me = await fetch('https://api.calendly.com/users/me', { headers: H }).then(r => r.json());
+    const user = me?.resource?.uri, org = me?.resource?.current_organization;
+    if (!user || !org) { res.status(200).send("Jeton refusé par Calendly : vérifier le jeton de Théo."); return; }
+    const url = 'https://deviens-frontalier.com/api/calendly';
+    const liste = await fetch('https://api.calendly.com/webhook_subscriptions?scope=user&organization=' + encodeURIComponent(org) + '&user=' + encodeURIComponent(user), { headers: H }).then(r => r.json()).catch(() => ({}));
+    const deja = (liste.collection || []).find(w => w.callback_url === url && w.state === 'active');
+    if (deja) { res.status(200).send("Déjà branché : les réservations de Théo arrivent sur le tunnel."); return; }
+    const r = await fetch('https://api.calendly.com/webhook_subscriptions', {
+      method: 'POST', headers: H,
+      body: JSON.stringify({ url, events: ['invitee.created', 'invitee.canceled'], organization: org, user, scope: 'user', signing_key: cleTheo() })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) { res.status(200).send("C'est branché : chaque réservation chez Théo arrive maintenant dans Brevo, le suivi et le CRM."); return; }
+    res.status(200).send("Calendly a refusé le branchement (" + r.status + ") : " + String(j.message || j.title || '').slice(0, 200));
+  } catch (e) {
+    res.status(200).send("Calendly ne répond pas, réessayer dans quelques minutes.");
+  }
+}
+
 export default async function handler(req, res) {
+  if (req.method === 'GET' && req.query && req.query.brancher) { await brancherTheo(req, res); return; }
   if (req.method !== 'POST') { res.status(405).json({ error: 'method_not_allowed' }); return; }
 
   const brut = await corpsBrut(req);
   // Deux comptes Calendly : Raphaël (consultation 50 €) et Théo (appel découverte), chacun avec sa clé de signature
   const sig = req.headers['calendly-webhook-signature'];
   let refus = verifSignature(sig, brut, (process.env.CALENDLY_SIGNING_KEY || '').trim());
-  if (refus && process.env.CALENDLY_SIGNING_KEY_THEO) { const r2 = verifSignature(sig, brut, process.env.CALENDLY_SIGNING_KEY_THEO.trim()); if (!r2) refus = ''; }
+  if (refus && cleTheo()) { const r2 = verifSignature(sig, brut, cleTheo()); if (!r2) refus = ''; }
   if (refus) {
     console.log('calendly refus:', refus);
     res.status(401).json({ error: refus }); return;
