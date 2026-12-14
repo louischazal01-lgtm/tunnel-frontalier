@@ -455,7 +455,7 @@ function render(){
       </div>
       <div class="field">
         <label for="f_tel">Votre numéro de téléphone${tel?' <span class="req">*</span>':''}</label>
-        <div class="sub">${tel?"Pour que nous puissions vous recontacter au sujet de votre projet.":"Facultatif. Pour que nous puissions vous recontacter au sujet de votre projet."}</div>
+        <div class="sub">${tel?"Un membre de l'équipe vous appelle pour fixer votre rendez-vous. Pas de démarchage.":"Facultatif. Pour que nous puissions vous recontacter au sujet de votre projet."}</div>
         ${telField()}
       </div>
       <label class="check"><input type="checkbox" id="c_cgu" ${D.cgu?'checked':''}><span>J'accepte la <a href="/confidentialite" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">politique de confidentialité</a>. <span class="req">*</span></span></label>
