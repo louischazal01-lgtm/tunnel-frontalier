@@ -253,6 +253,8 @@ const STEPS = [
     q:"Votre résultat est prêt. Où vous l'envoie-t-on ?",
     help:"Vous recevez votre résultat, et en cadeau le guide « Les 7 erreurs qui font refuser les candidatures françaises en Suisse »." },
 
+  { id:'identite', ph:2, kind:'identity', q:"Dernière étape" },
+
   { id:'rdv', ph:2, kind:'choice', req:true, price:true,
     q:"", help:"", opts:[] },
 
@@ -434,14 +436,19 @@ function render(){
   }
 
   else if(S.kind==='email'){
+    html=`<div class="step">
+      <h2>${esc(S.q)} <span class="req">*</span></h2>
+      <p class="help">${esc(S.help)}</p>
+      <div class="field"><input type="email" id="f_email" inputmode="email" autocomplete="email" placeholder="Ex : marc.dubois@gmail.com" value="${esc(D.email||'')}"></div>
+      <p class="err" id="err"></p>
+      <button class="btn" data-submit>Suivant →</button>
+    </div>`;
+  }
+
+  else if(S.kind==='identity'){
     const tel = segment()!=='froid';
     html=`<div class="step">
-      <h2>${esc(S.q)}</h2>
-      <p class="help">${esc(S.help)}</p>
-      <div class="field">
-        <label for="f_email">Votre e-mail <span class="req">*</span></label>
-        <input type="email" id="f_email" inputmode="email" autocomplete="email" placeholder="marc.dubois@gmail.com" value="${esc(D.email||'')}">
-      </div>
+      <h1 style="font-size:34px;margin-bottom:26px">Dernière étape</h1>
       <div class="field">
         <label for="f_nom">Prénom et Nom <span class="req">*</span></label>
         <input type="text" id="f_nom" autocomplete="name" placeholder="Marc Dubois" value="${esc(D.nom||'')}">
@@ -624,6 +631,8 @@ function bind(S){
       const v=main.querySelector('#f_email').value.trim();
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)){err.textContent="Il manque un email valide pour vous recontacter.";return}
       D.email=v;
+    }
+    if(S.kind==='identity'){
       const n=main.querySelector('#f_nom').value.trim();
       if(n.length<2){err.textContent="Votre prénom, au minimum.";return}
       if(!main.querySelector('#c_cgu').checked){err.textContent="Il faut accepter la politique de confidentialité.";return}

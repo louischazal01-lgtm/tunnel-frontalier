@@ -16,7 +16,8 @@ const ETAPES = [
   ['distance', "Q4 · Distance de la frontière"],
   ['echeance', "Q5 · Quand partir"],
   ['recherche', "Q6 · Ce que vous cherchez"],
-  ['email', "E-mail, nom et téléphone"],
+  ['email', "Donnent leur e-mail"],
+  ['identite', "Nom et téléphone"],
   ['rdv', "Voient l'agenda"],
   ['fin', "Vont jusqu'au bout"]
 ];
