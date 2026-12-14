@@ -26,9 +26,7 @@ export default async function handler(req, res) {
   if (!KEY) { res.status(500).json({ error: 'brevo_key_missing' }); return; }
 
   // Prénom / Nom depuis le champ unique "Prénom et Nom"
-  const parts = String(d.nom || '').trim().split(/\s+/).filter(Boolean);
-  const prenom = parts.shift() || '';
-  const nom = parts.join(' ');
+  const { prenom, nom } = separerNom(d.nom);
 
   // Codes du funnel -> libellés lisibles dans Brevo
   const LABELS = {
@@ -77,7 +75,7 @@ export default async function handler(req, res) {
   // Réponses complètes + parcours relié (affichés dans /api/suivi, fiche de la personne)
   if (redisConfig()) {
     try {
-      const champs = ['motivation', 'poste', 'situation', 'distance', 'echeance', 'recherche', 'rdv', 'source', 'segment', 'stage', 'nom', 'tel', 'news'];
+      const champs = ['motivation', 'poste', 'situation', 'distance', 'echeance', 'recherche', 'rdv', 'source', 'segment', 'stage', 'nom', 'tel', 'news', 'contact'];
       const rep = {}; for (const c of champs) if (d[c] !== undefined && d[c] !== '') rep[c] = String(d[c]).slice(0, 200);
       const sid = String(d.sid || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40);
       const k = 'lead:' + email;
@@ -119,4 +117,25 @@ export default async function handler(req, res) {
   if (attributes.TELEPHONE && process.env.TELEGRAM_BOT_TOKEN) { try { await alerteProspect(email, attributes); } catch {} }
   // On ne renvoie jamais de détail interne (statut/erreur Brevo) au client
   res.status(200).json({ ok });
+}
+
+// « Prénom et Nom » tapé dans un seul champ : on retrouve le prénom au mieux.
+// Enlève les civilités (M., Mr, Mme…), gère « de Lacropte AURÉLIA » (particule en tête, prénom à la fin)
+// et « DUPONT Jean » (nom en majuscules).
+export function separerNom(brut) {
+  let t = String(brut || '').trim().split(/\s+/).filter(Boolean);
+  const CIV = /^(m|mr|mr\.|m\.|mme|mme\.|mlle|monsieur|madame|mademoiselle|dr|dr\.)$/i;
+  while (t.length > 1 && CIV.test(t[0])) t.shift();
+  if (t.length < 2) return { prenom: t[0] || '', nom: '' };
+  const maj = w => w.length > 1 && w === w.toUpperCase() && w !== w.toLowerCase();
+  const PART = /^(de|du|des|d'|le|la|van|von|da|di)$/i;
+  // Particule en tête : le nom vient d'abord, le prénom est le dernier mot
+  if (PART.test(t[0])) return { prenom: t[t.length - 1], nom: t.slice(0, -1).join(' ') };
+  // Un seul bloc en majuscules au milieu de mots normaux : c'est le nom
+  const nbMaj = t.filter(maj).length;
+  if (nbMaj > 0 && nbMaj < t.length && maj(t[0])) {
+    const i = t.findIndex(w => !maj(w));
+    return { prenom: t.slice(i).join(' '), nom: t.slice(0, i).join(' ') };
+  }
+  return { prenom: t[0], nom: t.slice(1).join(' ') };
 }

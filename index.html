@@ -435,7 +435,7 @@ function render(){
     const prof = S.profil ? profilHTML() : '';
     html=`<div class="step">
       ${prof}
-      <h2>${esc(S.q)}${S.req?' <span class="req">*</span>':''}</h2>
+      <h2>${esc(S.q)}${S.req&&S.id!=='rdv'?' <span class="req">*</span>':''}</h2>
       <p class="help">${esc(S.help)}</p>
       ${price}
       <div class="opts" role="radiogroup" aria-label="${esc(S.q)}">
@@ -464,10 +464,11 @@ function render(){
       </div>
       <div class="field">
         <label for="f_tel">Votre numéro de téléphone${segment()!=='froid'?' <span class="req">*</span>':''}</label>
-        <div class="sub">${segment()!=='froid'?"Pour que nous puissions vous rappeler au sujet de votre projet. Aucun démarchage.":"Facultatif. Pour que nous puissions vous rappeler au sujet de votre projet. Aucun démarchage."}</div>
+        <div class="sub">${segment()!=='froid'?"Pour que nous puissions vous recontacter au sujet de votre projet.":"Facultatif. Pour que nous puissions vous recontacter au sujet de votre projet."}</div>
         ${telField()}
       </div>
       <label class="check"><input type="checkbox" id="c_cgu" ${D.cgu?'checked':''}><span>J'accepte la <a href="/confidentialite" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">politique de confidentialité</a>. <span class="req">*</span></span></label>
+      <label class="check"><input type="checkbox" id="c_contact" ${D.contact?'checked':''}><span>J'accepte d'être recontacté(e) par l'équipe de Raphaël Esparon (Swiss Propulsion) par téléphone, SMS ou WhatsApp au sujet de mon projet.${segment()!=='froid'?' <span class="req">*</span>':' <em>(si vous indiquez un numéro)</em>'}</span></label>
       <label class="check"><input type="checkbox" id="c_news" ${D.news?'checked':''}><span>Je veux recevoir les conseils de Raphaël pour les cadres qui veulent décrocher un poste en Suisse. <em>(facultatif)</em></span></label>
       <p class="err" id="err"></p>
       <button class="btn" data-submit>Suivant →</button>
@@ -478,7 +479,7 @@ function render(){
   else if(S.kind==='phone'){
     html=`<div class="step">
       <h2>${esc(S.q)} <span class="req">*</span></h2>
-      <p class="help">C'est par téléphone que se fait l'appel découverte. On vous rappelle sous 24 heures ouvrées.</p>
+      <p class="help">C'est par téléphone que se fait l'appel découverte. On vous rappelle sous 24 heures ouvrées. En validant votre numéro, vous acceptez d'être recontacté(e) par l'équipe de Raphaël Esparon (Swiss Propulsion) par téléphone, SMS ou WhatsApp au sujet de votre projet.</p>
       <div class="field">${telField()}</div>
       <p class="err" id="err"></p>
       <button class="btn" data-submit>Valider →</button>
@@ -634,13 +635,14 @@ function bind(S){
       const T=lireTel();
       if(segment()!=='froid' && T.n<7){err.textContent="Il manque votre numéro de téléphone pour qu'on puisse vous rappeler.";return}
       if(T.n && T.n<7){err.textContent="Ce numéro semble incomplet.";return}
-      D.nom=n; D.tel=T.tel; D.cgu=true;
+      if(T.n && !main.querySelector('#c_contact').checked){err.textContent="Cochez la case pour accepter d'être recontacté(e) au sujet de votre projet.";return}
+      D.nom=n; D.tel=T.tel; D.cgu=true; D.contact=!!T.n;
       D.news=main.querySelector('#c_news').checked;
     }
     if(S.kind==='phone'){
       const T=lireTel();
       if(T.n<7){err.textContent="Il manque votre numéro de téléphone pour qu'on vous rappelle.";return}
-      D.tel=T.tel;
+      D.tel=T.tel; D.contact=true;
       SP('rep',S.id,'ok',Date.now()-vueT);
       push(S.id);
       i=STEPS.findIndex(s=>s.id==='fin');render();

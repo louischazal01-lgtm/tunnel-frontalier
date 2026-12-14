@@ -316,8 +316,10 @@ details p{color:var(--muted);margin-top:12px}
   var q=new URLSearchParams(location.search), p={'1':'chaud','2':'tiede','3':'froid'}[q.get('v')]||q.get('p');
   var CALENDLY="https://calendly.com/esprraphael/strategie-de-reussite-en-tant-que-frontalier-suisse";
   var cfg=null;
-  if(p==='tiede') cfg={href:CALENDLY,txt:"Réserver ma consultation",note:"45 minutes en tête à tête, en visio",fin:"Une consultation de 45 minutes pour regarder votre dossier et savoir si l'accompagnement est fait pour vous."};
-  if(p==='chaud') cfg={href:"#parcours",txt:"Voir le parcours",note:"Un conseiller vous appelle sous 24 heures ouvrées pour votre appel gratuit",fin:"Vous avez fait le test : un conseiller vous appelle sous 24 heures ouvrées au numéro indiqué."};
+  // Appel découverte avec Théo (agenda Google), pour vendre l'accompagnement
+  var DECOUVERTE="https://calendar.google.com/calendar/appointments/schedules/AcZssZ2u-MlfF4TzeyrxG-Aucz1q3HENRpW286SjZ7eJSROtQAUpJqYJWdpUB6eZzeLIikpIWo62BqhS?gv=true";
+  if(p==='tiede') cfg={href:DECOUVERTE,txt:"Réserver mon appel découverte",note:"Une heure en visio pour vous présenter l'accompagnement",fin:"Un appel découverte d'une heure pour voir ensemble si l'accompagnement est fait pour vous."};
+  if(p==='chaud') cfg={href:"#parcours",txt:"Voir le parcours",note:"Un conseiller vous appelle sous 24 heures ouvrées pour votre appel découverte",fin:"Vous avez fait le test : un conseiller vous appelle sous 24 heures ouvrées au numéro indiqué."};
   if(!cfg) return;
   var g=document.createElement('div'); g.className='giftbar';
   g.innerHTML='<span><b>Votre cadeau :</b> le guide « Les 7 erreurs qui font refuser les candidatures françaises en Suisse »</span><a href="/guide-7-erreurs.pdf" target="_blank" rel="noopener">Télécharger le PDF</a><button type="button" aria-label="Fermer">×</button>';
@@ -381,7 +383,7 @@ details p{color:var(--muted);margin-top:12px}
     var a=e.target.closest('a,button'); if(!a) return;
     var href=a.getAttribute('href')||'';
     if(href==='/'||href.indexOf('/?')===0||href.indexOf('/index')===0) SP('clic','offre_vers_test');
-    else if(href.indexOf('calendly')>-1) SP('clic','offre_calendly');
+    else if(href.indexOf('calendly')>-1||href.indexOf('calendar.google')>-1) SP('clic','offre_calendly');
     else if(href.indexOf('.pdf')>-1) SP('clic','offre_guide');
     else if(href.indexOf('pme.ch')>-1) SP('clic','offre_article_pme');
     if(a.hasAttribute('data-chat-open')) SP('clic','chat_ouvert');
