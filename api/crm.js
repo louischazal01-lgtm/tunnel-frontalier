@@ -486,7 +486,8 @@ async function ouvrirEOD(dateChoisie){const fi=$('#fi');fi.textContent='';cur=nu
 $('#eod').addEventListener('click',()=>ouvrirEOD());
 // ---------- Export : tous les prospects du CRM en fichier CSV (ouvrable dans Excel) ----------
 function exporter(){const nomCol=Object.fromEntries(COLS);const d=t=>t?new Date(t).toLocaleString('fr-FR',{timeZone:'Europe/Paris'}):'';
- const repK=[...new Set(P.flatMap(p=>Object.keys(p.rep||{})))];
+ const FIXES=['Arrivé le','Prénom','Nom','E-mail','Téléphone','Profil','Colonne','Source','Où il en est','Situation','Échéance','Distance','Choix au rendez-vous','Rendez-vous','Type de rendez-vous','Premier message','Relance 1','Relance 2','Prochaine relance','Montant','Notes'];
+ const repK=[...new Set(P.flatMap(p=>Object.keys(p.rep||{})))].filter(k=>!FIXES.some(f=>f.toLowerCase()===String(k).toLowerCase()));
  const T=['Arrivé le','Prénom','Nom','E-mail','Téléphone','Profil','Colonne','Source','Où il en est','Situation','Échéance','Distance','Choix au rendez-vous','Rendez-vous','Type de rendez-vous','Premier message','Relance 1','Relance 2','Prochaine relance','Montant','Notes',...repK];
  const L=P.map(p=>{const a=p.attr||{};return [d(p.cree),a.PRENOM||'',a.NOM||p.nom||'',p.email,a.TELEPHONE||p.tel||'',a.SEGMENT||'',nomCol[p.col]||p.col||'',a.SOURCE||'',a.MOTIVATION||'',a.SITUATION||'',a.ECHEANCE||'',a.DISTANCE||'',a.RDV_CHOIX||'',p.rdv&&p.rdv.debut?d(p.rdv.debut):'',p.rdv?(p.rdv.type==='gratuit'?'Gratuit':p.rdv.type?'Payant 50 €':''):'',p.d_msg||'',p.d_r1||'',p.d_r2||'',p.d_next||'',p.montant||'',p.notes||'',...repK.map(k=>(p.rep||{})[k]||'')]});
  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
