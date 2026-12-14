@@ -512,7 +512,7 @@ function render(){
     } else if(D.rdv==='rdv_now' || D.rdv==='rdv_decouverte'){
       html=`<div class="step">
         <h2 style="margin-bottom:8px">Parfait${first?', '+esc(first):''}. Choisissez votre créneau.</h2>
-        <p class="help" style="margin-bottom:18px">${appelGratuit() ? "Appel découverte d'une heure, gratuit, en visio avec Théo de mon équipe. On fait le point sur votre situation et on construit ensemble votre plan pour décrocher un poste en Suisse. Si c'est adapté, on vous présente ensuite l'accompagnement." : "Consultation personnalisée de 45 minutes en visio, 50 € : analyse de votre dossier, de votre canton cible et de vos chances réelles. Les 50 € sont déduits si vous démarrez l'accompagnement dans les 15 jours."}</p>
+        <p class="help" style="margin-bottom:18px">${appelGratuit() ? "Appel découverte d'une heure, gratuit, en visio avec Théo de mon équipe, pour vous présenter l'accompagnement Swiss Propulsion et voir ensemble s'il correspond à votre projet en Suisse." : "Consultation personnalisée de 45 minutes en visio, 50 € : analyse de votre dossier, de votre canton cible et de vos chances réelles. Les 50 € sont déduits si vous démarrez l'accompagnement dans les 15 jours."}</p>
         <div class="cal-wrap"><div id="cal-embed"><div class="cal-loading">Chargement des créneaux…</div></div></div>
         <button class="lien-mini" data-rappel>Aucun créneau ne me convient, rappelez-moi</button>
         ${seg==='tiede' ? (appelGratuit() ? `<button class="lien-mini" data-payant>Je préfère une consultation personnalisée de 45 min (50 €)</button>` : `<button class="lien-mini" data-gratuit>Revenir à l'appel découverte gratuit</button>`) : ''}
