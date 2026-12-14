@@ -33,7 +33,10 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') { res.status(405).json({ error: 'method_not_allowed' }); return; }
 
   const brut = await corpsBrut(req);
-  const refus = verifSignature(req.headers['calendly-webhook-signature'], brut, (process.env.CALENDLY_SIGNING_KEY || '').trim());
+  // Deux comptes Calendly : Raphaël (consultation 50 €) et Théo (appel découverte), chacun avec sa clé de signature
+  const sig = req.headers['calendly-webhook-signature'];
+  let refus = verifSignature(sig, brut, (process.env.CALENDLY_SIGNING_KEY || '').trim());
+  if (refus && process.env.CALENDLY_SIGNING_KEY_THEO) { const r2 = verifSignature(sig, brut, process.env.CALENDLY_SIGNING_KEY_THEO.trim()); if (!r2) refus = ''; }
   if (refus) {
     console.log('calendly refus:', refus);
     res.status(401).json({ error: refus }); return;
@@ -64,7 +67,7 @@ export default async function handler(req, res) {
       try {
         const ev = d.payload?.scheduled_event || {};
         const nom = String(ev.name || '').slice(0, 120);
-        const type = /information|gratuit|d[ée]couverte/i.test(nom) ? 'gratuit' : 'payant';
+        const type = /information|gratuit|d[ée]couverte|pr[ée]sentation/i.test(nom) ? 'gratuit' : 'payant';
         await pipeline([['HSET', 'rdv:' + email, 'nom', nom, 'type', type, 'debut', String(ev.start_time || ''), 't', String(Date.now())], ['EXPIRE', 'rdv:' + email, 60 * 60 * 24 * 400]]);
       } catch {}
     }
