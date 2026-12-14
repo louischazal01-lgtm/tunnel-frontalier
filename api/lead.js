@@ -75,7 +75,7 @@ export default async function handler(req, res) {
   // Réponses complètes + parcours relié (affichés dans /api/suivi, fiche de la personne)
   if (redisConfig()) {
     try {
-      const champs = ['motivation', 'poste', 'situation', 'distance', 'echeance', 'recherche', 'rdv', 'source', 'segment', 'stage', 'nom', 'tel', 'news', 'contact'];
+      const champs = ['motivation', 'poste', 'situation', 'distance', 'echeance', 'recherche', 'rdv', 'source', 'segment', 'stage', 'nom', 'tel', 'news', 'contact', 'c_appel', 'c_msg', 'c_date', 'c_version'];
       const rep = {}; for (const c of champs) if (d[c] !== undefined && d[c] !== '') rep[c] = String(d[c]).slice(0, 200);
       const sid = String(d.sid || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40);
       const k = 'lead:' + email;

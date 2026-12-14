@@ -328,6 +328,9 @@ function segment(){
   // Tiède : tout le reste -> appel diagnostic à 50 CHF
   return 'tiede';
 }
+// Prénom affiché : enlève les civilités, gère « de Lacropte AURÉLIA » et « DUPONT Jean » (même logique que côté serveur)
+function prenomDe(brut){const x=prenomBrut(brut);return x===x.toUpperCase()?x.toLowerCase().replace(/(^|-)(.)/g,(m,a,c)=>a+c.toUpperCase()):x}
+function prenomBrut(brut){let t=String(brut||'').trim().split(/\s+/).filter(Boolean);const CIV=/^(m|mr|mr\.|m\.|mme|mme\.|mlle|monsieur|madame|mademoiselle|dr|dr\.)$/i;while(t.length>1&&CIV.test(t[0]))t.shift();if(t.length<2)return t[0]||'';const maj=w=>w.length>1&&w===w.toUpperCase()&&w!==w.toLowerCase();if(/^(de|du|des|d'|le|la|van|von|da|di)$/i.test(t[0]))return t[t.length-1];const nb=t.filter(maj).length;if(nb>0&&nb<t.length&&maj(t[0]))return t[t.findIndex(w=>!maj(w))];return t[0]}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 function drawPhases(ph){
@@ -455,11 +458,12 @@ function render(){
       </div>
       <div class="field">
         <label for="f_tel">Votre numéro de téléphone${tel?' <span class="req">*</span>':''}</label>
-        <div class="sub">${tel?"Un membre de l'équipe vous appelle pour fixer votre rendez-vous. Pas de démarchage.":"Facultatif. Pour que nous puissions vous recontacter au sujet de votre projet."}</div>
+        <div class="sub">${tel?"Un membre de l'équipe vous appelle pour fixer votre rendez-vous.":"Facultatif. Pour que nous puissions vous recontacter au sujet de votre projet."}</div>
         ${telField()}
       </div>
       <label class="check"><input type="checkbox" id="c_cgu" ${D.cgu?'checked':''}><span>J'accepte la <a href="/confidentialite" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">politique de confidentialité</a>. <span class="req">*</span></span></label>
-      <label class="check"><input type="checkbox" id="c_contact" ${D.contact?'checked':''}><span>J'accepte d'être recontacté(e) par l'équipe de Raphaël Esparon (Swiss Propulsion) par téléphone, SMS ou WhatsApp au sujet de mon projet.${tel?' <span class="req">*</span>':' <em>(si vous indiquez un numéro)</em>'}</span></label>
+      <label class="check"><input type="checkbox" id="c_appel" ${D.c_appel?'checked':''}><span>J'accepte d'être appelé(e) par l'équipe de Raphaël Esparon (Swiss Propulsion) au sujet de son accompagnement pour trouver un emploi en Suisse. Mon accord vaut 12 mois et je peux le retirer à tout moment.${tel?' <span class="req">*</span>':' <em>(si vous indiquez un numéro)</em>'}</span></label>
+      <label class="check"><input type="checkbox" id="c_msg" ${D.c_msg?'checked':''}><span>J'accepte de recevoir des messages de l'équipe de Raphaël Esparon (Swiss Propulsion) par SMS et WhatsApp au sujet de mon projet. Je peux retirer mon accord à tout moment. <em>(facultatif)</em></span></label>
       <label class="check"><input type="checkbox" id="c_news" ${D.news?'checked':''}><span>Je veux recevoir les conseils de Raphaël pour les cadres qui veulent décrocher un poste en Suisse. <em>(facultatif)</em></span></label>
       <p class="err" id="err"></p>
       <button class="btn" data-submit>Voir mon résultat →</button>
@@ -478,7 +482,7 @@ function render(){
   }
 
   else if(S.kind==='done'){
-    const first=(D.nom||'').split(' ')[0];
+    const first=prenomDe(D.nom);
     window.LEAD = {...D, segment:segment()};
     console.log('[lead]', window.LEAD);
     push('complete');
@@ -520,7 +524,7 @@ function render(){
       html=`<div class="step">
         ${profilHTML()}
         <h2 style="margin-bottom:8px">Parfait${first?', '+esc(first):''}. Choisissez votre créneau.</h2>
-        <p class="help" style="margin-bottom:18px">${appelGratuit() ? "Appel découverte d'une heure, gratuit, en visio avec Théo de mon équipe, pour vous présenter l'accompagnement Swiss Propulsion et voir ensemble s'il correspond à votre projet en Suisse." : "Consultation personnalisée de 45 minutes en visio, 50 € : analyse de votre dossier, de votre canton cible et de vos chances réelles. Les 50 € sont déduits si vous démarrez l'accompagnement dans les 15 jours."}</p>
+        <p class="help" style="margin-bottom:18px">${appelGratuit() ? "Appel découverte d'une heure, en visio avec Théo de mon équipe, pour vous présenter l'accompagnement Swiss Propulsion et voir ensemble s'il correspond à votre projet en Suisse." : "Consultation personnalisée de 45 minutes en visio, 50 € : analyse de votre dossier, de votre canton cible et de vos chances réelles. Les 50 € sont déduits si vous démarrez l'accompagnement dans les 15 jours."}</p>
         <div class="cal-wrap"><div id="cal-embed"><div class="cal-loading">Chargement des créneaux…</div></div></div>
         <button class="lien-mini" data-rappel>Aucun créneau ne me convient, rappelez-moi</button>
         ${seg==='tiede' ? (appelGratuit() ? `<button class="lien-mini" data-payant>Je préfère une consultation personnalisée de 45 min (50 €)</button>` : `<button class="lien-mini" data-gratuit>Revenir à l'appel découverte gratuit</button>`) : ''}
@@ -639,14 +643,19 @@ function bind(S){
       const T=lireTel();
       if(segment()!=='froid' && T.n<7){err.textContent="Il manque votre numéro de téléphone pour qu'on puisse vous rappeler.";return}
       if(T.n && T.n<7){err.textContent="Ce numéro semble incomplet.";return}
-      if(T.n && !main.querySelector('#c_contact').checked){err.textContent="Cochez la case pour accepter d'être recontacté(e) au sujet de votre projet.";return}
-      D.nom=n; D.tel=T.tel; D.cgu=true; D.contact=!!T.n;
+      if(T.n && !main.querySelector('#c_appel').checked){err.textContent="Cochez la case pour accepter d'être appelé(e) au sujet de votre projet.";return}
+      D.nom=n; D.tel=T.tel; D.cgu=true;
+      // Preuve des consentements : choix, date et version du texte accepté
+      D.c_appel=!!T.n && main.querySelector('#c_appel').checked;
+      D.c_msg=!!T.n && main.querySelector('#c_msg').checked;
+      D.c_date=new Date().toISOString(); D.c_version='2026-12-14';
+      D.contact=D.c_appel;
       D.news=main.querySelector('#c_news').checked;
     }
     if(S.kind==='phone'){
       const T=lireTel();
       if(T.n<7){err.textContent="Il manque votre numéro de téléphone pour qu'on vous rappelle.";return}
-      D.tel=T.tel; D.contact=true;
+      D.tel=T.tel; D.contact=true; D.c_appel=true; D.c_date=new Date().toISOString(); D.c_version='2026-12-14-rappel';
       SP('rep',S.id,'ok',Date.now()-vueT);
       push(S.id);
       i=STEPS.findIndex(s=>s.id==='fin');render();
