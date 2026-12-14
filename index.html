@@ -202,7 +202,7 @@ const STEPS = [
 
   { id:'poste', ph:1, kind:'choice', req:true,
     q:"Quel poste occupez-vous aujourd'hui ?",
-    help:"Pour savoir quel type d'offre vous viser.",
+    help:"Pour savoir quel type d'offre viser.",
     opts:[
       ['cadre',"Cadre ou manager","Bonne nouvelle : c'est exactement le profil que j'accompagne."],
       ['specialiste',"Expert dans mon métier","Bonne nouvelle : c'est exactement le profil que j'accompagne."],
@@ -253,8 +253,6 @@ const STEPS = [
     q:"Votre résultat est prêt. Où vous l'envoie-t-on ?",
     help:"Vous recevez votre résultat, et en cadeau le guide « Les 7 erreurs qui font refuser les candidatures françaises en Suisse »." },
 
-  { id:'identite', ph:2, kind:'identity', q:"Dernière étape" },
-
   { id:'rdv', ph:2, kind:'choice', req:true, price:true,
     q:"", help:"", opts:[] },
 
@@ -296,7 +294,7 @@ let i = 0;
 const main=document.getElementById('main'), phasesEl=document.getElementById('phases'),
       backBtn=document.getElementById('back'), confetti=document.getElementById('confetti');
 
-backBtn.onclick = () => { if(i>0){ SP('retour',STEPS[i].id); i--; if(STEPS[i].id==='tel_rdv' && D.rdv!=='rdv_decouverte') i--; render(); } };
+backBtn.onclick = () => { if(i>0){ SP('retour',STEPS[i].id); i--; while(i>0 && (STEPS[i].id==='tel_rdv' || STEPS[i].id==='rdv')) i--; render(); } };
 let vueId='', vueT=Date.now(), fini=false;
 SP('visite','tunnel');
 addEventListener('pagehide',()=>{ if(!fini && vueId) SP('quitte',vueId,'',Date.now()-vueT); });
@@ -320,8 +318,8 @@ function lireTel(){
 }
 
 function segment(){
-  // Froid : se renseigne, pas de date, ou veut seulement des infos -> ressources par e-mail, pas d'appel
-  if(D.recherche==='infos' || D.echeance==='pas_date' || D.motivation==='curiosite') return 'froid';
+  // Froid : se renseigne, pas de date, veut seulement des infos, ou déjà en Suisse -> ressources par e-mail, pas d'appel
+  if(D.recherche==='infos' || D.echeance==='pas_date' || D.motivation==='curiosite' || D.situation==='deja_en_suisse') return 'froid';
   // Chaud : profil expérimenté, départ dans les 3 mois, veut être accompagné, distance tenable -> appel gratuit avec le closer
   const experimente = D.poste==='cadre' || D.poste==='specialiste';
   if(experimente && D.echeance==='moins_3m' && D.recherche==='accompagnement' && D.distance!=='loin_fixe') return 'chaud';
@@ -388,7 +386,7 @@ function render(){
   if(S.id!==vueId){ vueId=S.id; vueT=Date.now(); SP('vue',S.id); }
   if(S.kind==='done' && !fini){ fini=true; SP('fin',segment(),D.rdv||''); }
   drawPhases(S.ph);
-  backBtn.hidden = (i===0 || S.kind==='done');
+  backBtn.hidden = (i===0 || S.kind==='done' || (S.id==='source' && D.rdv==='rappel'));
   confetti.innerHTML='';
 
   let html='';
@@ -411,24 +409,14 @@ function render(){
 
   else if(S.kind==='choice'){
     if(S.id==='rdv'){
+      // Plus d'écran de choix : chauds et tièdes arrivent directement sur l'agenda de l'appel découverte
       const seg=segment();
       if(seg==='froid'){ i=STEPS.findIndex(s=>s.id==='source'); render(); return; }
-      S.profil=true;
-      if(seg==='chaud'){
-        S.q="Votre projet correspond à l'accompagnement.";
-        S.help="Je vous propose un appel découverte Swiss Propulsion d'une heure pour en parler et voir comment on peut avancer ensemble.";
-        S.opts=[['rdv_now', CLOSER_CAL ? "Réserver mon appel découverte Swiss Propulsion" : "Être rappelé pour un appel découverte Swiss Propulsion"],['rdv_later',"Plus tard, je préfère d'abord découvrir"]];
-        S.price=false;
-      } else {
-        S.q="Comment souhaitez-vous avancer ?";
-        S.help="";
-        S.opts=[
-          ['rdv_now',"Consultation personnalisée : 45 min (50 €)",'',"Analyse de votre dossier, de votre canton cible et de vos chances réelles. Vous repartez avec un plan, que vous travailliez avec moi ou non. Les 50 € sont déduits si vous démarrez l'accompagnement dans les 15 jours."],
-          ['rdv_decouverte',"Appel découverte Swiss Propulsion",'',"Un court échange, uniquement pour vous présenter l'accompagnement et répondre à vos questions."],
-          ['voir_offre',"Voir l'accompagnement en ligne"]
-        ];
-        S.price=false;
-      }
+      D.rdv = seg==='chaud' ? 'rdv_now' : 'rdv_decouverte';
+      SP('rep','rdv',D.rdv,0);
+      push('rdv');
+      if(!CLOSER_CAL && String(D.tel||'').replace(/\D/g,'').length<8){ i=STEPS.findIndex(s=>s.id==='tel_rdv'); render(); return; }
+      i=STEPS.findIndex(s=>s.id==='fin'); render(); return;
     }
     const price = S.price ? `<div class="opts" style="margin-bottom:22px"><div class="opt multiline" style="cursor:default;background:#1F140C;border-color:#5A2E10"><span style="color:var(--gold);font-weight:600;font-size:16px;line-height:1.4">Appel diagnostic : 45 min, 50 CHF.<br><span style="color:var(--muted);font-weight:400;font-size:15px">Vous repartez avec un plan, que vous travailliez avec moi ou non. Les 50 CHF sont déduits si vous démarrez l'accompagnement dans les 15 jours.</span></span></div></div>`:'';
     const multi = S.opts.some(o=>o[1].length>34 || o[3]);
@@ -446,32 +434,28 @@ function render(){
   }
 
   else if(S.kind==='email'){
+    const tel = segment()!=='froid';
     html=`<div class="step">
-      <h2>${esc(S.q)} <span class="req">*</span></h2>
+      <h2>${esc(S.q)}</h2>
       <p class="help">${esc(S.help)}</p>
-      <div class="field"><input type="email" id="f_email" inputmode="email" autocomplete="email" placeholder="Ex : marc.dubois@gmail.com" value="${esc(D.email||'')}"></div>
-      <p class="err" id="err"></p>
-      <button class="btn" data-submit>Suivant →</button>
-    </div>`;
-  }
-
-  else if(S.kind==='identity'){
-    html=`<div class="step">
-      <h1 style="font-size:34px;margin-bottom:26px">Dernière étape</h1>
+      <div class="field">
+        <label for="f_email">Votre e-mail <span class="req">*</span></label>
+        <input type="email" id="f_email" inputmode="email" autocomplete="email" placeholder="marc.dubois@gmail.com" value="${esc(D.email||'')}">
+      </div>
       <div class="field">
         <label for="f_nom">Prénom et Nom <span class="req">*</span></label>
         <input type="text" id="f_nom" autocomplete="name" placeholder="Marc Dubois" value="${esc(D.nom||'')}">
       </div>
       <div class="field">
-        <label for="f_tel">Votre numéro de téléphone${segment()!=='froid'?' <span class="req">*</span>':''}</label>
-        <div class="sub">${segment()!=='froid'?"Pour que nous puissions vous recontacter au sujet de votre projet.":"Facultatif. Pour que nous puissions vous recontacter au sujet de votre projet."}</div>
+        <label for="f_tel">Votre numéro de téléphone${tel?' <span class="req">*</span>':''}</label>
+        <div class="sub">${tel?"Pour que nous puissions vous recontacter au sujet de votre projet.":"Facultatif. Pour que nous puissions vous recontacter au sujet de votre projet."}</div>
         ${telField()}
       </div>
       <label class="check"><input type="checkbox" id="c_cgu" ${D.cgu?'checked':''}><span>J'accepte la <a href="/confidentialite" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">politique de confidentialité</a>. <span class="req">*</span></span></label>
-      <label class="check"><input type="checkbox" id="c_contact" ${D.contact?'checked':''}><span>J'accepte d'être recontacté(e) par l'équipe de Raphaël Esparon (Swiss Propulsion) par téléphone, SMS ou WhatsApp au sujet de mon projet.${segment()!=='froid'?' <span class="req">*</span>':' <em>(si vous indiquez un numéro)</em>'}</span></label>
+      <label class="check"><input type="checkbox" id="c_contact" ${D.contact?'checked':''}><span>J'accepte d'être recontacté(e) par l'équipe de Raphaël Esparon (Swiss Propulsion) par téléphone, SMS ou WhatsApp au sujet de mon projet.${tel?' <span class="req">*</span>':' <em>(si vous indiquez un numéro)</em>'}</span></label>
       <label class="check"><input type="checkbox" id="c_news" ${D.news?'checked':''}><span>Je veux recevoir les conseils de Raphaël pour les cadres qui veulent décrocher un poste en Suisse. <em>(facultatif)</em></span></label>
       <p class="err" id="err"></p>
-      <button class="btn" data-submit>Suivant →</button>
+      <button class="btn" data-submit>Voir mon résultat →</button>
       <p class="privacy">🔒 Vos données restent confidentielles et ne seront pas partagées.</p>
     </div>`;
   }
@@ -493,7 +477,14 @@ function render(){
     push('complete');
 
     const seg=segment();
-    if(seg==='chaud' && D.rdv==='rdv_now' && !CLOSER_CAL){
+    if(D.rdv==='rappel'){
+      html=`<div class="step">
+        <div class="mark" style="padding:30px 0 34px"><div class="name">${BRAND.name}</div><div class="sub">${BRAND.sub}</div></div>
+        <h1 style="text-align:center">C'est noté${first?', '+esc(first):''}.</h1>
+        <p class="lede" style="text-align:center">Un conseiller vous appelle sous 24 heures ouvrées au numéro indiqué pour fixer votre appel découverte.</p>
+        ${giftHTML()}
+      </div>`;
+    } else if(seg==='chaud' && D.rdv==='rdv_now' && !CLOSER_CAL){
       html=`<div class="step">
         <div class="mark" style="padding:30px 0 34px"><div class="name">${BRAND.name}</div><div class="sub">${BRAND.sub}</div></div>
         <h1 style="text-align:center">C'est noté${first?', '+esc(first):''}.</h1>
@@ -521,9 +512,10 @@ function render(){
     } else if(D.rdv==='rdv_now' || D.rdv==='rdv_decouverte'){
       html=`<div class="step">
         <h2 style="margin-bottom:8px">Parfait${first?', '+esc(first):''}. Choisissez votre créneau.</h2>
-        <p class="help" style="margin-bottom:18px">${appelGratuit() ? "Appel découverte Swiss Propulsion d'une heure en visio, pour vous présenter l'accompagnement et répondre à vos questions. Vous recevez la confirmation par e-mail." : "45 minutes en visio, en tête-à-tête. Je reviens vers vous par email en parallèle."}</p>
+        <p class="help" style="margin-bottom:18px">${appelGratuit() ? "Appel découverte d'une heure, gratuit, en visio avec Théo de mon équipe. On fait le point sur votre situation et on construit ensemble votre plan pour décrocher un poste en Suisse. Si c'est adapté, on vous présente ensuite l'accompagnement." : "Consultation personnalisée de 45 minutes en visio, 50 € : analyse de votre dossier, de votre canton cible et de vos chances réelles. Les 50 € sont déduits si vous démarrez l'accompagnement dans les 15 jours."}</p>
         <div class="cal-wrap"><div id="cal-embed"><div class="cal-loading">Chargement des créneaux…</div></div></div>
-        <button class="lien-mini" data-later>Plus tard, je préfère d'abord découvrir</button>
+        <button class="lien-mini" data-rappel>Aucun créneau ne me convient, rappelez-moi</button>
+        ${seg==='tiede' ? (appelGratuit() ? `<button class="lien-mini" data-payant>Je préfère une consultation personnalisée de 45 min (50 €)</button>` : `<button class="lien-mini" data-gratuit>Revenir à l'appel découverte gratuit</button>`) : ''}
         <p class="help" style="text-align:center;margin-top:14px">Votre cadeau : <a href="/guide-7-erreurs.pdf" target="_blank" rel="noopener" data-gift style="color:var(--gold-hi)">le guide des 7 erreurs (PDF)</a></p>
       </div>`;
     } else {
@@ -598,7 +590,9 @@ function pop(){
 function bind(S){
   main.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>{i++;render()});
   main.querySelector('[data-restart]')?.addEventListener('click',()=>{Object.keys(D).forEach(k=>delete D[k]);i=0;render()});
-  main.querySelector('[data-later]')?.addEventListener('click',()=>{track('decouvre_cal');SP('clic','plus_tard_calendly');D.rdv='rdv_later';i=STEPS.findIndex(s=>s.id==='source');render()});
+  main.querySelector('[data-rappel]')?.addEventListener('click',()=>{track('rappel');SP('clic','rappel_demande');D.rdv='rappel';push('rappel');i=STEPS.findIndex(s=>s.id==='source');render()});
+  main.querySelector('[data-payant]')?.addEventListener('click',()=>{SP('clic','consultation_payante');D.rdv='rdv_now';push('rdv');render()});
+  main.querySelector('[data-gratuit]')?.addEventListener('click',()=>{SP('clic','retour_decouverte');D.rdv='rdv_decouverte';push('rdv');render()});
   main.querySelectorAll('[data-gift]').forEach(a=>a.addEventListener('click',()=>{track('guide');SP('clic','guide')}));
   main.querySelectorAll('a[href^="/offre"]').forEach(a=>a.addEventListener('click',()=>SP('clic','vers_offre')));
   main.querySelectorAll('a[href*="reste-vivre"]').forEach(a=>a.addEventListener('click',()=>SP('clic','calculateur')));
@@ -627,8 +621,6 @@ function bind(S){
       const v=main.querySelector('#f_email').value.trim();
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)){err.textContent="Il manque un email valide pour vous recontacter.";return}
       D.email=v;
-    }
-    if(S.kind==='identity'){
       const n=main.querySelector('#f_nom').value.trim();
       if(n.length<2){err.textContent="Votre prénom, au minimum.";return}
       if(!main.querySelector('#c_cgu').checked){err.textContent="Il faut accepter la politique de confidentialité.";return}
@@ -653,6 +645,8 @@ function bind(S){
     i++;render();
   };
 
+  const fe=main.querySelector('#f_email');
+  if(fe) fe.addEventListener('change',()=>{ const v=fe.value.trim(); if(/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) && v!==D.email){ D.email=v; push('email'); } });
   main.querySelector('input')?.focus({preventScroll:true});
   main.querySelectorAll('input').forEach(inp=>inp.addEventListener('keydown',e=>{
     if(e.key==='Enter'){e.preventDefault();sub?.click()}

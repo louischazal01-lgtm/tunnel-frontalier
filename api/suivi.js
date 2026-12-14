@@ -16,9 +16,8 @@ const ETAPES = [
   ['distance', "Q4 · Distance de la frontière"],
   ['echeance', "Q5 · Quand partir"],
   ['recherche', "Q6 · Ce que vous cherchez"],
-  ['email', "Donnent leur e-mail"],
-  ['identite', "Nom et téléphone"],
-  ['rdv', "Proposition de rendez-vous"],
+  ['email', "E-mail, nom et téléphone"],
+  ['rdv', "Voient l'agenda"],
   ['fin', "Vont jusqu'au bout"]
 ];
 
@@ -29,14 +28,14 @@ const LIB = {
   distance: { moins_1h: "Moins d'1 h", '1_2h': "1 à 2 h", loin_pret: "Loin, prêt à déménager", loin_fixe: "Loin, ne déménage pas" },
   echeance: { moins_3m: "Tout de suite", '3_6m': "3 à 6 mois", '6_12m': "6 à 12 mois", pas_date: "Pas de date" },
   recherche: { accompagnement: "Être accompagné", avis: "Un avis d'expert", infos: "Des infos" },
-  rdv: { rdv_now: "Consultation payante 50 €", rdv_decouverte: "Appel découverte gratuit", rdv_later: "Plus tard", voir_offre: "Page de l'accompagnement" },
+  rdv: { rdv_now: "Consultation payante 50 €", rdv_decouverte: "Appel découverte gratuit", rdv_later: "Plus tard", voir_offre: "Page de l'accompagnement", rappel: "Rappel demandé" },
   source: { post_li: "Post LinkedIn", newsletter: "Newsletter", dm: "Message privé", facebook: "Groupe Facebook", bouche_oreille: "Bouche-à-oreille", recherche: "Recherche", autre: "Autre" }
 };
 // Choix au rendez-vous selon le profil : « réserver maintenant » = appel gratuit pour un chaud, consultation payante sinon
 const libRdv = (v, seg) => v === 'rdv_now' && /^chaud$/i.test(String(seg || '')) ? 'Appel gratuit' : ((LIB.rdv && LIB.rdv[v]) || v);
 const QUESTIONS = [['motivation', 'Où en est votre projet'], ['poste', 'Votre poste'], ['situation', 'Votre situation'], ['distance', 'Distance'], ['echeance', 'Quand partir'], ['recherche', 'Ce que vous cherchez'], ['rdv', 'Choix au rendez-vous'], ['source', 'Comment ils vous ont connu']];
 const CLICS = [
-  ['guide', "Guide téléchargé (fin du tunnel)"], ['vers_offre', "Tunnel → page offre"], ['plus_tard_calendly', "« Plus tard » sous l'agenda"],
+  ['guide', "Guide téléchargé (fin du tunnel)"], ['vers_offre', "Tunnel → page offre"], ['plus_tard_calendly', "« Plus tard » sous l'agenda (ancien)"], ['rappel_demande', "« Rappelez-moi » sous l'agenda"], ['consultation_payante', "Tiède → consultation 50 €"], ['retour_decouverte', "Tiède → retour appel découverte"],
   ['calculateur', "Calculateur de salaire"], ['offre_vers_test', "Page offre → « Faire le test »"], ['offre_calendly', "Page offre → réserver la consultation"],
   ['offre_guide', "Page offre → guide"], ['offre_article_pme', "Page offre → article PME"], ['chat_ouvert', "Assistant ouvert"], ['chat_question', "Questions à l'assistant"]
 ];
