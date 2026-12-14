@@ -379,7 +379,7 @@ td:first-child{width:45%}
 <header><h1>CRM <b>Swiss Propulsion</b></h1>
 <input id="q" placeholder="Rechercher un nom, un e-mail..." style="min-width:220px">
 <span id="rel"></span><span style="flex:1"></span>
-<button id="eod">EOD</button><button id="acc" style="display:none">Accès closer</button><button id="aj">+ Ajouter un prospect</button><button id="rf">Actualiser</button></header>
+<button id="eod">EOD</button><button id="exp" style="display:none">Exporter les données</button><button id="acc" style="display:none">Accès closer</button><button id="aj">+ Ajouter un prospect</button><button id="rf">Actualiser</button></header>
 <div class="tabs" id="tabs"></div><div class="board" id="b"><p class="vide">Chargement...</p></div>
 <div class="fond" id="f"><div class="fiche" id="fi"></div></div>
 <script nonce="${nonce}">
@@ -392,7 +392,7 @@ const fd=s=>s?new Date(s).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-dig
 const fdh=s=>{if(!s)return'';const d=new Date(s);return d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',timeZone:'Europe/Paris'})+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'})};
 const nomDe=p=>p.nom||[p.attr.PRENOM,p.attr.NOM].filter(Boolean).join(' ')||p.email;
 const aRelancer=p=>p.d_next&&p.d_next<=aujourd()&&!['close','perdu','non_qualifie'].includes(p.col);
-async function charger(){const r=await fetch('/api/crm${Q}&data=1',{cache:'no-store'});if(!r.ok){$('#b').textContent='Erreur de chargement.';return}const j=await r.json();COLS=j.colonnes;P=j.prospects;ROLE=j.role;MOI=j.nom;CLOSER=j.closer;$('#acc').style.display=ROLE==='admin'?'':'none';dessiner()}
+async function charger(){const r=await fetch('/api/crm${Q}&data=1',{cache:'no-store'});if(!r.ok){$('#b').textContent='Erreur de chargement.';return}const j=await r.json();COLS=j.colonnes;P=j.prospects;ROLE=j.role;MOI=j.nom;CLOSER=j.closer;$('#acc').style.display=ROLE==='admin'?'':'none';$('#exp').style.display=ROLE==='admin'?'':'none';dessiner()}
 // ---------- WhatsApp : ouvre la conversation avec le numéro et un message prêt ----------
 let MOI='';
 // Pas de WhatsApp pour les profils froids
@@ -484,6 +484,15 @@ async function ouvrirEOD(dateChoisie){const fi=$('#fi');fi.textContent='';cur=nu
   R.length?el('div',{class:'m'},'7 derniers rapports : '+(tot.faits||0)+' appels faits sur '+(tot.prevus||0)+' prévus, '+(tot.no_show||0)+' no show, '+(tot.closes||0)+' ventes, '+(tot.ca||0)+' € encaissés.'):null,
   R.length?el('div',{style:'overflow-x:auto'},hist):null)}
 $('#eod').addEventListener('click',()=>ouvrirEOD());
+// ---------- Export : tous les prospects du CRM en fichier CSV (ouvrable dans Excel) ----------
+function exporter(){const nomCol=Object.fromEntries(COLS);const d=t=>t?new Date(t).toLocaleString('fr-FR',{timeZone:'Europe/Paris'}):'';
+ const repK=[...new Set(P.flatMap(p=>Object.keys(p.rep||{})))];
+ const T=['Arrivé le','Prénom','Nom','E-mail','Téléphone','Profil','Colonne','Source','Où il en est','Situation','Échéance','Distance','Choix au rendez-vous','Rendez-vous','Type de rendez-vous','Premier message','Relance 1','Relance 2','Prochaine relance','Montant','Notes',...repK];
+ const L=P.map(p=>{const a=p.attr||{};return [d(p.cree),a.PRENOM||'',a.NOM||p.nom||'',p.email,a.TELEPHONE||p.tel||'',a.SEGMENT||'',nomCol[p.col]||p.col||'',a.SOURCE||'',a.MOTIVATION||'',a.SITUATION||'',a.ECHEANCE||'',a.DISTANCE||'',a.RDV_CHOIX||'',p.rdv&&p.rdv.debut?d(p.rdv.debut):'',p.rdv?(p.rdv.type==='gratuit'?'Gratuit':p.rdv.type?'Payant 50 €':''):'',p.d_msg||'',p.d_r1||'',p.d_r2||'',p.d_next||'',p.montant||'',p.notes||'',...repK.map(k=>(p.rep||{})[k]||'')]});
+ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const csv='\\ufeff'+[T,...L].map(r=>r.map(q).join(';')).join('\\r\\n');
+ const u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=el('a',{href:u,download:'crm-prospects-'+new Date().toISOString().slice(0,10)+'.csv'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+$('#exp').addEventListener('click',exporter);
 (function(){var y0=null,d=0,ind=document.createElement('div');ind.id='ptr';document.body.prepend(ind);function modal(){var f=document.getElementById('f');return f&&f.style.display==='flex'}addEventListener('touchstart',function(e){y0=(window.scrollY<=0&&!modal())?e.touches[0].clientY:null;d=0},{passive:true});addEventListener('touchmove',function(e){if(y0===null)return;d=e.touches[0].clientY-y0;if(d>0){ind.style.height=Math.min(d/2,64)+'px';ind.textContent=d>130?'↻ Relâchez pour actualiser':'↓ Tirez pour actualiser'}},{passive:true});addEventListener('touchend',function(){if(y0===null)return;y0=null;if(d>130){ind.style.height='44px';ind.textContent='Actualisation…';Promise.resolve(charger()).finally(function(){ind.style.height='0'})}else{ind.style.height='0'}});})();
 charger();setInterval(()=>{if(!cur)charger()},120000);
 </script></body></html>`;
