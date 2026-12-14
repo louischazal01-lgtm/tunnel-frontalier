@@ -83,6 +83,8 @@ h2 .req{color:var(--muted);font-weight:400}
   font:inherit;font-size:16.5px;padding:19px 22px;border-radius:999px;cursor:pointer;
   transition:background .15s,border-color .15s;
 }
+.opt.mini,.lien-mini{display:block;width:100%;background:none!important;border:0!important;box-shadow:none;padding:10px 0;min-height:0;margin:2px 0 0;text-align:center;justify-content:center;font:inherit;font-size:14px;color:var(--muted);text-decoration:underline;text-underline-offset:3px;cursor:pointer;border-radius:0}
+.opt.mini .ring{display:none}.opt.mini:hover,.lien-mini:hover{color:var(--text,#eee)}
 .opt.multiline{border-radius:28px;align-items:flex-start}
 .opt:hover{background:var(--surface-hi)}
 .opt[aria-checked="true"]{border-color:var(--gold);background:#2A1608}
@@ -437,7 +439,7 @@ function render(){
       <p class="help">${esc(S.help)}</p>
       ${price}
       <div class="opts" role="radiogroup" aria-label="${esc(S.q)}">
-        ${S.opts.map(([v,l,,d])=>`<button class="opt${multi?' multiline':''}" role="radio" aria-checked="${D[S.id]===v}" data-v="${v}"><span class="ring"></span><span>${esc(l)}${d?`<span class="optd">${esc(d)}</span>`:''}</span></button>`).join('')}
+        ${S.opts.map(([v,l,,d])=>`<button class="opt${multi?' multiline':''}${v==='rdv_later'?' mini':''}" role="radio" aria-checked="${D[S.id]===v}" data-v="${v}"><span class="ring"></span><span>${esc(l)}${d?`<span class="optd">${esc(d)}</span>`:''}</span></button>`).join('')}
       </div>
       ${S.optional?`<button class="btn ghost" data-next>Passer</button>`:''}
     </div>`;
@@ -520,7 +522,7 @@ function render(){
         <h2 style="margin-bottom:8px">Parfait${first?', '+esc(first):''}. Choisissez votre créneau.</h2>
         <p class="help" style="margin-bottom:18px">${appelGratuit() ? "Appel découverte Swiss Propulsion d'une heure en visio, pour vous présenter l'accompagnement et répondre à vos questions. Vous recevez la confirmation par e-mail." : "45 minutes en visio, en tête-à-tête. Je reviens vers vous par email en parallèle."}</p>
         <div class="cal-wrap"><div id="cal-embed"><div class="cal-loading">Chargement des créneaux…</div></div></div>
-        <button class="btn ghost" data-later>Plus tard, je préfère d'abord découvrir</button>
+        <button class="lien-mini" data-later>Plus tard, je préfère d'abord découvrir</button>
         <p class="help" style="text-align:center;margin-top:14px">Votre cadeau : <a href="/guide-7-erreurs.pdf" target="_blank" rel="noopener" data-gift style="color:var(--gold-hi)">le guide des 7 erreurs (PDF)</a></p>
       </div>`;
     } else {
