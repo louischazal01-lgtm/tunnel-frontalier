@@ -9,6 +9,7 @@ import { pipeline, redisConfig } from '../lib/redis.js';
 export const COLONNES = [
   ['a_traiter', 'Leads à traiter'],
   ['contacte', 'Contactés'],
+  ['consult50', 'Consultation 50 € réservée'],
   ['preq', 'Appel pré-qualif booké'],
   ['r2', 'R2 (rendez-vous 2)'],
   ['closing', 'Appel closing booké'],
@@ -113,6 +114,7 @@ async function donnees() {
   const mails = [...parMail.keys()];
   if (redisConfig() && mails.length) {
     const r = await pipeline([...mails.map(e => ['HGETALL', 'crm:' + e]), ...mails.map(e => ['HGET', 'lead:' + e, 'debut']), ...mails.map(e => ['HGETALL', 'rdv:' + e])]).catch(() => []);
+    const migrer = [];
     mails.forEach((e, i) => {
       const s = objet(r[i]);
       const p = parMail.get(e);
@@ -122,7 +124,11 @@ async function donnees() {
       const rv = objet(r[2 * mails.length + i]);
       if (rv && (rv.debut || rv.t)) p.rdv = { debut: rv.debut || '', type: rv.type || '', reserve: rv.t ? +rv.t : null };
       if (deb) p.cree = new Date(deb).toISOString();
-      p.col = COLS.has(s.col) ? s.col : (p.attr.RDV_RESERVE ? 'preq' : 'a_traiter');
+      // Réservation : consultation payante (50 €) dans sa propre colonne, appel découverte en « pré-qualif »
+      const colResa = p.rdv && p.rdv.type === 'payant' ? 'consult50' : 'preq';
+      // Reprise unique : les consultations payantes rangées automatiquement en « pré-qualif » avant la création de la colonne
+      if (s.col === 'preq' && colResa === 'consult50' && !s.mig50) { s.col = 'consult50'; migrer.push(['HSET', 'crm:' + e, 'col', 'consult50', 'mig50', '1']); }
+      p.col = COLS.has(s.col) ? s.col : (p.attr.RDV_RESERVE ? colResa : 'a_traiter');
       for (const k of CHAMPS_TEXTE) if (s[k]) p[k] = s[k];
       if (s.cree && !p.cree) p.cree = new Date(+s.cree).toISOString();
       if (!p.cree && p.horsBrevo && s.maj) p.cree = new Date(+s.maj).toISOString();
@@ -131,6 +137,7 @@ async function donnees() {
       p.maj = s.maj ? +s.maj : null;
       try { p.hist = s.hist ? JSON.parse(s.hist) : []; } catch { p.hist = []; }
     });
+    if (migrer.length) { try { await pipeline(migrer); } catch {} }
   } else {
     for (const p of parMail.values()) { p.col = p.attr.RDV_RESERVE ? 'preq' : 'a_traiter'; p.hist = []; }
   }
