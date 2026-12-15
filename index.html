@@ -177,9 +177,9 @@ h2 .req{color:var(--muted);font-weight:400}
 <script>
 const BRAND    = { glyph:"", name:"Swiss", sub:"Propulsion" };
 const CALENDLY = "https://calendly.com/esprraphael/strategie-de-reussite-en-tant-que-frontalier-suisse";
-// Agenda du closer pour les prospects chauds (appel gratuit). Vide tant qu'il n'est pas fourni :
+// Agenda du closer pour les prospects chauds (appel découverte). Vide tant qu'il n'est pas fourni :
 // le prospect chaud laisse alors son numéro et il est rappelé.
-// Appel gratuit : agenda Google du closer (réservation de rendez-vous Google Agenda, version intégrable)
+// Appel découverte : agenda Google du closer (réservation de rendez-vous Google Agenda, version intégrable)
 const CLOSER_CAL = "https://calendly.com/swiss-propulsion/presentation";
 
 const D = {};
@@ -322,7 +322,7 @@ function lireTel(){
 function segment(){
   // Froid : se renseigne, pas de date, veut seulement des infos, ou déjà en Suisse -> ressources par e-mail, pas d'appel
   if(D.recherche==='infos' || D.echeance==='pas_date' || D.motivation==='curiosite' || D.situation==='deja_en_suisse') return 'froid';
-  // Chaud : profil expérimenté, départ dans les 3 mois, veut être accompagné, distance tenable -> appel gratuit avec le closer
+  // Chaud : profil expérimenté, départ dans les 3 mois, veut être accompagné, distance tenable -> appel découverte avec le closer
   const experimente = D.poste==='cadre' || D.poste==='specialiste';
   if(experimente && D.echeance==='moins_3m' && D.recherche==='accompagnement' && D.distance!=='loin_fixe') return 'chaud';
   // Tiède : tout le reste -> appel diagnostic à 50 CHF
@@ -376,7 +376,7 @@ function advance(S){
   } else if(S && S.id==='rdv' && D.rdv==='rdv_decouverte' && CLOSER_CAL){
     i = STEPS.findIndex(s=>s.id==='fin');
   } else if(S && S.id==='rdv' && D.rdv==='rdv_decouverte'){
-    // Appel découverte gratuit : numéro obligatoire s'il n'a pas été donné plus tôt
+    // Appel découverte : numéro obligatoire s'il n'a pas été donné plus tôt
     i = STEPS.findIndex(s=>s.id===(String(D.tel||'').replace(/\D/g,'').length>=8 ? 'fin' : 'tel_rdv'));
   } else if(S && S.id==='rdv'){
     i = STEPS.findIndex(s=>s.id==='source');
@@ -524,10 +524,10 @@ function render(){
       html=`<div class="step">
         ${profilHTML()}
         <h2 style="margin-bottom:8px">Parfait${first?', '+esc(first):''}. Choisissez votre créneau.</h2>
-        <p class="help" style="margin-bottom:18px">${appelGratuit() ? "Appel découverte d'une heure, en visio avec Théo de mon équipe, pour vous présenter l'accompagnement Swiss Propulsion et voir ensemble s'il correspond à votre projet en Suisse." : "Consultation personnalisée de 45 minutes en visio, 50 € : analyse de votre dossier, de votre canton cible et de vos chances réelles. Les 50 € sont déduits si vous démarrez l'accompagnement dans les 15 jours."}</p>
+        <p class="help" style="margin-bottom:18px">${appelDecouverte() ? "Appel découverte d'une heure, en visio avec Théo de mon équipe, pour vous présenter l'accompagnement Swiss Propulsion et voir ensemble s'il correspond à votre projet en Suisse." : "Consultation personnalisée de 45 minutes en visio, 50 € : analyse de votre dossier, de votre canton cible et de vos chances réelles. Les 50 € sont déduits si vous démarrez l'accompagnement dans les 15 jours."}</p>
         <div class="cal-wrap"><div id="cal-embed"><div class="cal-loading">Chargement des créneaux…</div></div></div>
         <button class="lien-mini" data-rappel>Aucun créneau ne me convient, rappelez-moi</button>
-        ${seg==='tiede' ? (appelGratuit() ? `<button class="lien-mini" data-payant>Je préfère une consultation personnalisée de 45 min (50 €)</button>` : `<button class="lien-mini" data-gratuit>Revenir à l'appel découverte Swiss Propulsion</button>`) : ''}
+        ${seg==='tiede' ? (appelDecouverte() ? `<button class="lien-mini" data-payant>Je préfère une consultation personnalisée de 45 min (50 €)</button>` : `<button class="lien-mini" data-decouverte>Revenir à l'appel découverte Swiss Propulsion</button>`) : ''}
         <p class="help" style="text-align:center;margin-top:14px">Votre cadeau : <a href="/guide-7-erreurs.pdf" target="_blank" rel="noopener" data-gift style="color:var(--gold-hi)">le guide des 7 erreurs (PDF)</a></p>
       </div>`;
     } else {
@@ -549,11 +549,11 @@ function render(){
   bind(S);
 }
 
-// Appel gratuit (profil chaud ou appel découverte) : agenda du closer ; consultation 50 € : agenda principal
-function appelGratuit(){ return !!CLOSER_CAL && ((segment()==='chaud' && D.rdv==='rdv_now') || D.rdv==='rdv_decouverte'); }
+// Appel découverte (profil chaud ou appel découverte) : agenda du closer ; consultation 50 € : agenda principal
+function appelDecouverte(){ return !!CLOSER_CAL && ((segment()==='chaud' && D.rdv==='rdv_now') || D.rdv==='rdv_decouverte'); }
 function calendlyURL(){
   // Agenda Google : pas de pré-remplissage possible, on charge la page telle quelle
-  if(appelGratuit() && !CLOSER_CAL.includes('calendly.com')) return CLOSER_CAL;
+  if(appelDecouverte() && !CLOSER_CAL.includes('calendly.com')) return CLOSER_CAL;
   const p = new URLSearchParams({
     hide_gdpr_banner: '1',
     background_color: '131110',
@@ -567,7 +567,7 @@ function calendlyURL(){
   p.set('embed_domain', location.hostname); p.set('embed_type', 'Inline');
   if(window.LEAD) p.set('utm_medium', 'profil-' + CODE[window.LEAD.segment]);
   if(D.situation) p.set('utm_campaign', D.situation);
-  const base = appelGratuit() ? CLOSER_CAL : CALENDLY;
+  const base = appelDecouverte() ? CLOSER_CAL : CALENDLY;
   return base + (base.includes('?') ? '&' : '?') + p.toString();
 }
 
@@ -606,7 +606,7 @@ function bind(S){
   main.querySelector('[data-restart]')?.addEventListener('click',()=>{Object.keys(D).forEach(k=>delete D[k]);i=0;render()});
   main.querySelector('[data-rappel]')?.addEventListener('click',()=>{track('rappel');SP('clic','rappel_demande');D.rdv='rappel';push('rappel');i=STEPS.findIndex(s=>s.id==='source');render()});
   main.querySelector('[data-payant]')?.addEventListener('click',()=>{SP('clic','consultation_payante');D.rdv='rdv_now';push('rdv');render()});
-  main.querySelector('[data-gratuit]')?.addEventListener('click',()=>{SP('clic','retour_decouverte');D.rdv='rdv_decouverte';push('rdv');render()});
+  main.querySelector('[data-decouverte]')?.addEventListener('click',()=>{SP('clic','retour_decouverte');D.rdv='rdv_decouverte';push('rdv');render()});
   main.querySelectorAll('[data-gift]').forEach(a=>a.addEventListener('click',()=>{track('guide');SP('clic','guide')}));
   main.querySelectorAll('a[href^="/offre"]').forEach(a=>a.addEventListener('click',()=>SP('clic','vers_offre')));
   main.querySelectorAll('a[href*="reste-vivre"]').forEach(a=>a.addEventListener('click',()=>SP('clic','calculateur')));

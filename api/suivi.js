@@ -3,6 +3,7 @@
 // Données anonymes : Upstash Redis (voir /api/t). Prospects : Brevo, depuis la date de lancement.
 import crypto from 'node:crypto';
 import { pipeline, jour, redisConfig } from '../lib/redis.js';
+import { nettoyerAttr } from '../lib/libelles.js';
 import { prospects as prospectsListe } from '../lib/leads.js';
 
 const DEBUT = process.env.SUIVI_DEBUT || '2026-12-04';
@@ -29,11 +30,11 @@ const LIB = {
   distance: { moins_1h: "Moins d'1 h", '1_2h': "1 à 2 h", loin_pret: "Loin, prêt à déménager", loin_fixe: "Loin, ne déménage pas" },
   echeance: { moins_3m: "Tout de suite", '3_6m': "3 à 6 mois", '6_12m': "6 à 12 mois", pas_date: "Pas de date" },
   recherche: { accompagnement: "Être accompagné", avis: "Un avis d'expert", infos: "Des infos" },
-  rdv: { rdv_now: "Consultation payante 50 €", rdv_decouverte: "Appel découverte gratuit", rdv_later: "Plus tard", voir_offre: "Page de l'accompagnement", rappel: "Rappel demandé" },
+  rdv: { rdv_now: "Consultation payante 50 €", rdv_decouverte: "Appel découverte", rdv_later: "Plus tard", voir_offre: "Page de l'accompagnement", rappel: "Rappel demandé" },
   source: { post_li: "Post LinkedIn", newsletter: "Newsletter", dm: "Message privé", facebook: "Groupe Facebook", bouche_oreille: "Bouche-à-oreille", recherche: "Recherche", autre: "Autre" }
 };
-// Choix au rendez-vous selon le profil : « réserver maintenant » = appel gratuit pour un chaud, consultation payante sinon
-const libRdv = (v, seg) => v === 'rdv_now' && /^chaud$/i.test(String(seg || '')) ? 'Appel gratuit' : ((LIB.rdv && LIB.rdv[v]) || v);
+// Choix au rendez-vous selon le profil : « réserver maintenant » = appel découverte pour un chaud, consultation payante sinon
+const libRdv = (v, seg) => v === 'rdv_now' && /^chaud$/i.test(String(seg || '')) ? 'Appel découverte' : ((LIB.rdv && LIB.rdv[v]) || v);
 const QUESTIONS = [['motivation', 'Où en est votre projet'], ['poste', 'Votre poste'], ['situation', 'Votre situation'], ['distance', 'Distance'], ['echeance', 'Quand partir'], ['recherche', 'Ce que vous cherchez'], ['rdv', 'Choix au rendez-vous'], ['source', 'Comment ils vous ont connu']];
 const CLICS = [
   ['guide', "Guide téléchargé (fin du tunnel)"], ['vers_offre', "Tunnel → page offre"], ['plus_tard_calendly', "« Plus tard » sous l'agenda (ancien)"], ['rappel_demande', "« Rappelez-moi » sous l'agenda"], ['consultation_payante', "Tiède → consultation 50 €"], ['retour_decouverte', "Tiède → retour appel découverte"],
@@ -225,9 +226,9 @@ export default async function handler(req, res) {
   const reponses = QUESTIONS.map(([q, titre]) => {
     let rows = pref(`rep:${q}:`).map(([v, n]) => [(LIB[q] && LIB[q][v]) || v, n]);
     if (q === 'rdv') {
-      // « Réserver maintenant » : gratuit pour les chauds, payant pour les autres
+      // « Réserver maintenant » : appel découverte pour les chauds, payant pour les autres
       const chauds = Math.min(H['fin_rdv:chaud:rdv_now'] || 0, H['rep:rdv:rdv_now'] || 0);
-      rows = rows.flatMap(([l, n]) => l === LIB.rdv.rdv_now ? [['Appel gratuit (chauds)', chauds], [LIB.rdv.rdv_now, n - chauds]].filter(r => r[1] > 0) : [[l, n]]).sort((a, b) => b[1] - a[1]);
+      rows = rows.flatMap(([l, n]) => l === LIB.rdv.rdv_now ? [['Appel découverte (chauds)', chauds], [LIB.rdv.rdv_now, n - chauds]].filter(r => r[1] > 0) : [[l, n]]).sort((a, b) => b[1] - a[1]);
     }
     const tot = rows.reduce((a, r) => a + r[1], 0);
     return `<div class="card"><h3>${esc(titre)}</h3>${barres(rows, tot, '#FB923C')}</div>`;
@@ -253,7 +254,7 @@ export default async function handler(req, res) {
     prospects = res.contacts.filter(c => dI(c) >= DEBUT).sort((a, b) => dI(b).localeCompare(dI(a)));
     if (!res.brevoOk) brevoErr = 'Brevo ne répond pas en ce moment : liste reconstituée à partir de la dernière copie et des réponses enregistrées par le tunnel. Rien n\'est perdu.';
   } catch (e) { brevoErr = 'Liste des prospects indisponible.'; }
-  const A = c => c.attributes || {};
+  const A = c => (c._n || (c._n = nettoyerAttr(c.attributes)));
   // Rendez-vous Calendly (type, date du rendez-vous) pour tous les prospects qui ont réservé
   const RDV = {};
   const tousReserves = prospects.filter(c => A(c).RDV_RESERVE);
@@ -270,20 +271,20 @@ export default async function handler(req, res) {
   const SEGS = { chaud: 'Chaud', tiede: 'Tiède', froid: 'Froid' };
   const segQ = url.searchParams.get('seg');
   const segF = SEGS[segQ] || segQ === 'rdv' ? segQ : '';
-  // Rendez-vous Calendly réservés : type (gratuit / payant) et date, depuis le webhook, sinon d'après le choix dans le tunnel
+  // Rendez-vous Calendly réservés : type (découverte / payant) et date, depuis le webhook, sinon d'après le choix dans le tunnel
   const reserves = prospects.filter(c => A(c).RDV_RESERVE);
-  const typeRdv = c => { const o = RDV[c.email] || {}; if (o.type) return o.type; return /gratuit/i.test(A(c).RDV_CHOIX || '') ? 'gratuit' : 'payant'; };
+  const typeRdv = c => { const o = RDV[c.email] || {}; if (o.type) return o.type === 'payant' ? 'payant' : 'decouverte'; return /payant|50/i.test(A(c).RDV_CHOIX || '') ? 'payant' : 'decouverte'; };
   const dateRdv = c => { const o = RDV[c.email] || {}; if (!o.debut) return ''; try { return new Date(o.debut).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
   // Rendez-vous à venir (date du rendez-vous dans le futur), du plus proche au plus lointain
   const maintenant = new Date().toISOString();
   const futurs = tousReserves.filter(c => { const o = RDV[c.email] || {}; if (!o.debut || o.debut < maintenant) return false; if (!plage) return true; const r = jourRdv(c); return r >= du && r <= au; })
     .sort((a, b) => RDV[a.email].debut.localeCompare(RDV[b.email].debut));
-  const aVenir = `<div class="card" id="avenir"><h2>Rendez-vous à venir${plage ? ' ' + esc(libPeriode) : ''} (${futurs.length})</h2>${futurs.length ? '<table class="resp"><tr><th>Rendez-vous</th><th>Type</th><th>Nom</th><th>Téléphone</th><th>E-mail</th><th>Profil</th></tr>' + futurs.map(c => { const a = A(c), seg = a.SEGMENT || ''; return `<tr><td><b>${esc(dateRdv(c))}</b></td><td>${typeRdv(c) === 'gratuit' ? '<span class="seg tiede">Gratuit</span>' : '<span class="seg chaud">Payant 50 €</span>'}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=30">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td></tr>`; }).join('') + '</table>' : '<p class="vide">Aucun rendez-vous à venir enregistré.</p>'}</div>`;
-  const nGratuit = reserves.filter(c => typeRdv(c) === 'gratuit').length, nPayant = reserves.length - nGratuit;
+  const aVenir = `<div class="card" id="avenir"><h2>Rendez-vous à venir${plage ? ' ' + esc(libPeriode) : ''} (${futurs.length})</h2>${futurs.length ? '<table class="resp"><tr><th>Rendez-vous</th><th>Type</th><th>Nom</th><th>Téléphone</th><th>E-mail</th><th>Profil</th></tr>' + futurs.map(c => { const a = A(c), seg = a.SEGMENT || ''; return `<tr><td><b>${esc(dateRdv(c))}</b></td><td>${typeRdv(c) === 'decouverte' ? '<span class="seg tiede">Appel découverte</span>' : '<span class="seg chaud">Payant 50 €</span>'}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=30">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td></tr>`; }).join('') + '</table>' : '<p class="vide">Aucun rendez-vous à venir enregistré.</p>'}</div>`;
+  const nDecouverte = reserves.filter(c => typeRdv(c) === 'decouverte').length, nPayant = reserves.length - nDecouverte;
   const affiches = segF === 'rdv' ? reserves : segF ? prospects.filter(c => A(c).SEGMENT === SEGS[segF]) : prospects;
   const ligneP = c => {
     const a = A(c), seg = a.SEGMENT || '';
-    const rdvCell = segF === 'rdv' ? `<td>${typeRdv(c) === 'gratuit' ? '<span class="seg tiede">Gratuit</span>' : '<span class="seg chaud">Payant 50 €</span>'}${dateRdv(c) ? ' ' + esc(dateRdv(c)) : ''}</td>` : '';
+    const rdvCell = segF === 'rdv' ? `<td>${typeRdv(c) === 'decouverte' ? '<span class="seg tiede">Appel découverte</span>' : '<span class="seg chaud">Payant 50 €</span>'}${dateRdv(c) ? ' ' + esc(dateRdv(c)) : ''}</td>` : '';
     const revenu = c.dateInteret && c.createdAt && c.dateInteret.slice(0, 10) !== c.createdAt.slice(0, 10) ? ' <span title="Déjà venu le ' + esc(c.createdAt.slice(0, 10)) + '" style="color:var(--m)">(revenu)</span>' : '';
     const heure = (() => { try { return new Date(c.dateInteret || c.createdAt).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } })();
     return `<tr><td>${esc(heure)}${revenu}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=${plage ? 30 : nbJours}">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td>${rdvCell}<td>${esc(a.RDV_CHOIX || '')}</td><td>${esc(a.ETAPE || '')}</td></tr>`;
@@ -369,8 +370,8 @@ ${graphe ? `<div class="card"><h2>Jour par jour</h2>${graphe}</div>` : ''}
 <div class="card"><h2>Clics</h2>${clics}</div>
 <div class="card"><h2>Questions posées à l'assistant</h2>${questions}</div>
 ${aVenir}
-<div class="card" id="prospects"><h2>Prospects du nouveau tunnel${plage ? " " + esc(libPeriode) : ""} (${segF === 'rdv' ? affiches.length + ' avec rendez-vous réservé : ' + nGratuit + ' gratuit' + (nGratuit > 1 ? 's' : '') + ', ' + nPayant + ' payant' + (nPayant > 1 ? 's' : '') + ' sur ' + prospects.length : segF ? affiches.length + ' ' + SEGS[segF].toLowerCase() + (affiches.length > 1 ? 's' : '') + ' sur ' + prospects.length : prospects.length})</h2>
-<div class="k kf" style="margin-bottom:12px">${[['chaud', 'Chaud', 'chauds'], ['tiede', 'Tiède', 'tièdes'], ['froid', 'Froid', 'froids']].map(([id, v, l]) => `<a href="?${P}${segF === id ? '' : '&seg=' + id}#prospects" class="${segF === id ? 'on' : ''}"><b>${segCompte(v)}</b><span>${l}${segF === id ? ' · afficher tout' : ''}</span></a>`).join('')}<a href="?${P}${segF === 'rdv' ? '' : '&seg=rdv'}#prospects" class="${segF === 'rdv' ? 'on' : ''}"><b>${reserves.length}</b><span>rendez-vous réservés (${nGratuit} gratuit${nGratuit > 1 ? 's' : ''}, ${nPayant} payant${nPayant > 1 ? 's' : ''})${segF === 'rdv' ? ' · afficher tout' : ''}</span></a></div>
+<div class="card" id="prospects"><h2>Prospects du nouveau tunnel${plage ? " " + esc(libPeriode) : ""} (${segF === 'rdv' ? affiches.length + ' avec rendez-vous réservé : ' + nDecouverte + ' appel' + (nDecouverte > 1 ? 's' : '') + ' découverte' + ', ' + nPayant + ' payant' + (nPayant > 1 ? 's' : '') + ' sur ' + prospects.length : segF ? affiches.length + ' ' + SEGS[segF].toLowerCase() + (affiches.length > 1 ? 's' : '') + ' sur ' + prospects.length : prospects.length})</h2>
+<div class="k kf" style="margin-bottom:12px">${[['chaud', 'Chaud', 'chauds'], ['tiede', 'Tiède', 'tièdes'], ['froid', 'Froid', 'froids']].map(([id, v, l]) => `<a href="?${P}${segF === id ? '' : '&seg=' + id}#prospects" class="${segF === id ? 'on' : ''}"><b>${segCompte(v)}</b><span>${l}${segF === id ? ' · afficher tout' : ''}</span></a>`).join('')}<a href="?${P}${segF === 'rdv' ? '' : '&seg=rdv'}#prospects" class="${segF === 'rdv' ? 'on' : ''}"><b>${reserves.length}</b><span>rendez-vous réservés (${nDecouverte} appel${nDecouverte > 1 ? 's' : ''} découverte, ${nPayant} payant${nPayant > 1 ? 's' : ''})${segF === 'rdv' ? ' · afficher tout' : ''}</span></a></div>
 ${brevoErr ? `<p class="note" style="color:#FB923C">${esc(brevoErr)}</p>` : ''}${lignesP || '<p class="vide">Aucun prospect pour le moment.</p>'}</div>
 <details class="card"><summary>Remettre les statistiques à zéro</summary>
 <form method="post" action="/api/suivi" style="margin-top:12px">

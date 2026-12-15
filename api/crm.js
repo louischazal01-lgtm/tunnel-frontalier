@@ -5,6 +5,7 @@
 import crypto from 'node:crypto';
 import { prospects as prospectsListe } from '../lib/leads.js';
 import { pipeline, redisConfig } from '../lib/redis.js';
+import { nettoyerAttr } from '../lib/libelles.js';
 
 export const COLONNES = [
   ['a_traiter', 'Leads à traiter'],
@@ -81,7 +82,7 @@ const REP_LIB = {
   distance: { q: 'Distance de la frontière', v: { moins_1h: "Moins d'1 heure", '1_2h': 'Entre 1 et 2 heures', loin_pret: 'Plus loin, prêt à déménager', loin_fixe: 'Plus loin, ne déménage pas' } },
   echeance: { q: 'Quand partir', v: { moins_3m: 'Moins de 3 mois', '3_6m': '3 à 6 mois', '6_12m': '6 à 12 mois', pas_date: 'Ne sait pas encore' } },
   recherche: { q: 'De quoi il a le plus besoin', v: { accompagnement: "Quelqu'un à ses côtés jusqu'aux entretiens", avis: "Un regard d'expert sur son dossier", infos: "Juste des infos pour l'instant" } },
-  rdv: { q: 'Choix au rendez-vous', v: { rdv_now: 'Consultation payante 50 €', rdv_decouverte: 'Appel découverte gratuit', rdv_later: "Plus tard, découvrir d'abord", voir_offre: "Page de l'accompagnement", rappel: 'Rappel demandé (aucun créneau)' } },
+  rdv: { q: 'Choix au rendez-vous', v: { rdv_now: 'Consultation payante 50 €', rdv_decouverte: 'Appel découverte', rdv_later: "Plus tard, découvrir d'abord", voir_offre: "Page de l'accompagnement", rappel: 'Rappel demandé (aucun créneau)' } },
   source: { q: 'Comment il nous a connus', v: { post_li: 'Post LinkedIn', newsletter: 'Newsletter', dm: 'Message direct', facebook: 'Groupe Facebook', bouche_oreille: 'Bouche-à-oreille', recherche: 'Recherche (Google/ChatGPT)', autre: 'Autre' } }
 };
 
@@ -94,7 +95,7 @@ async function donnees() {
   for (const c of brevo) {
     const e = String(c.email || '').toLowerCase();
     if (!e) continue;
-    parMail.set(e, { email: e, cree: c.createdAt, attr: c.attributes || {}, brevo: true });
+    parMail.set(e, { email: e, cree: c.createdAt, attr: nettoyerAttr(c.attributes), brevo: true });
   }
   for (const e of manuels) if (!parMail.has(e)) parMail.set(e, { email: e, cree: null, attr: {}, brevo: false });
   // Fiches déjà triées dans le CRM (crm:<email>) : toujours affichées, même si Brevo ne les renvoie pas (panne)
@@ -120,9 +121,9 @@ async function donnees() {
       const p = parMail.get(e);
       // Date d'intérêt = dernier passage dans le questionnaire si on l'a, sinon création du contact
       const deb = +r[mails.length + i];
-      // Rendez-vous Calendly : date et heure du rendez-vous (webhook), type gratuit / payant
+      // Rendez-vous Calendly : date et heure du rendez-vous (webhook), type découverte / payant
       const rv = objet(r[2 * mails.length + i]);
-      if (rv && (rv.debut || rv.t)) p.rdv = { debut: rv.debut || '', type: rv.type || '', reserve: rv.t ? +rv.t : null };
+      if (rv && (rv.debut || rv.t)) p.rdv = { debut: rv.debut || '', type: rv.type ? (rv.type === 'payant' ? 'payant' : 'decouverte') : '', reserve: rv.t ? +rv.t : null };
       if (deb) p.cree = new Date(deb).toISOString();
       // Réservation : consultation payante (50 €) dans sa propre colonne, appel découverte en « pré-qualif »
       const colResa = p.rdv && p.rdv.type === 'payant' ? 'consult50' : 'preq';
@@ -157,7 +158,7 @@ async function donnees() {
         try { const rr = r1[2 * i] ? JSON.parse(r1[2 * i]) : {}; for (const k of Object.keys(REP_LIB)) if (rr[k]) brut[k] = rr[k]; } catch {}
         const rep = {};
         const segP = String(brut.segment || (parMail.get(e).attr || {}).SEGMENT || '');
-        for (const [k, t] of Object.entries(REP_LIB)) if (brut[k]) rep[t.q] = k === 'rdv' && brut[k] === 'rdv_now' && /^chaud$/i.test(segP) ? 'Appel gratuit' : (t.v && t.v[brut[k]]) || String(brut[k]);
+        for (const [k, t] of Object.entries(REP_LIB)) if (brut[k]) rep[t.q] = k === 'rdv' && brut[k] === 'rdv_now' && /^chaud$/i.test(segP) ? 'Appel découverte' : (t.v && t.v[brut[k]]) || String(brut[k]);
         if (Object.keys(rep).length) parMail.get(e).rep = rep;
       });
     } catch {}
@@ -430,7 +431,7 @@ function dessiner(){const q=$('#q').value.trim().toLowerCase();const b=$('#b');b
   for(const p of liste){const a=p.attr,seg=String(a.SEGMENT||'').toLowerCase();
    const k=el('div',{class:'card',draggable:'true',ondragstart:e=>e.dataTransfer.setData('text/plain',p.email),onclick:()=>ouvrir(p)},
     el('div',{class:'n'},nomDe(p)),el('div',{class:'m'},'Intérêt le '+(fd(p.cree)||'?')+(a.SOURCE||p.source?' · '+(a.SOURCE||p.source):'')),
-    el('div',{},seg?el('span',{class:'tag t-'+(seg.startsWith('chaud')?'chaud':seg.startsWith('ti')?'tiede':'froid')},a.SEGMENT):null,(p.rdv&&p.rdv.debut)?el('span',{class:'tag'},'RDV '+fdh(p.rdv.debut)+(p.rdv.type==='gratuit'?' · gratuit':p.rdv.type==='payant'?' · 50 €':'')):a.RDV_RESERVE?el('span',{class:'tag',title:'Date à laquelle le rendez-vous a été réservé'},'Réservé le '+fd(a.RDV_RESERVE)):null,aRelancer(p)?el('span',{class:'tag t-rel'},'À relancer'):p.d_next?el('span',{class:'tag'},'Relance '+fd(p.d_next)):null),
+    el('div',{},seg?el('span',{class:'tag t-'+(seg.startsWith('chaud')?'chaud':seg.startsWith('ti')?'tiede':'froid')},a.SEGMENT):null,(p.rdv&&p.rdv.debut)?el('span',{class:'tag'},'RDV '+fdh(p.rdv.debut)+(p.rdv.type==='decouverte'?' · découverte':p.rdv.type==='payant'?' · 50 €':'')):a.RDV_RESERVE?el('span',{class:'tag',title:'Date à laquelle le rendez-vous a été réservé'},'Réservé le '+fd(a.RDV_RESERVE)):null,aRelancer(p)?el('span',{class:'tag t-rel'},'À relancer'):p.d_next?el('span',{class:'tag'},'Relance '+fd(p.d_next)):null),
     waNum(a.TELEPHONE||p.tel)&&!froid(p)?el('a',{class:'wa',href:lienWA(p,msgWA(p)),target:'_blank',rel:'noopener',onclick:e=>{e.stopPropagation();noterWA(p)}},'WhatsApp'):null);
    l.append(k)}
   b.append(c)}}
@@ -442,7 +443,7 @@ function ouvrir(p){cur=p;const a=p.attr,fi=$('#fi');fi.textContent='';
  const tel=a.TELEPHONE||p.tel||'';
  fi.append(el('h3',{},nomDe(p)),el('div',{class:'m'},p.email,tel?' · ':'',tel?el('a',{href:'tel:'+tel.replace(/\\s/g,'')},tel):null),
   el('div',{class:'m',style:'margin-top:4px'},'Intérêt manifesté le '+(fd(p.cree)||'?')+' · ',el('a',{href:'/api/suivi?p='+encodeURIComponent(p.email),target:'_blank',rel:'noopener'},'Parcours détaillé')),
-  (p.rdv&&p.rdv.debut)?el('div',{class:'m',style:'margin-top:4px;color:#FB923C'},'Rendez-vous Calendly le '+fdh(p.rdv.debut)+' (heure de Paris)'+(p.rdv.type==='gratuit'?', appel gratuit':p.rdv.type==='payant'?', consultation 50 €':'')):(a.RDV_RESERVE?el('div',{class:'m',style:'margin-top:4px'},'Rendez-vous réservé sur Calendly le '+fd(a.RDV_RESERVE)+' (date et heure du rendez-vous : voir Calendly)'):null),
+  (p.rdv&&p.rdv.debut)?el('div',{class:'m',style:'margin-top:4px;color:#FB923C'},'Rendez-vous Calendly le '+fdh(p.rdv.debut)+' (heure de Paris)'+(p.rdv.type==='decouverte'?', appel découverte':p.rdv.type==='payant'?', consultation 50 €':'')):(a.RDV_RESERVE?el('div',{class:'m',style:'margin-top:4px'},'Rendez-vous réservé sur Calendly le '+fd(a.RDV_RESERVE)+' (date et heure du rendez-vous : voir Calendly)'):null),
   froid(p)?null:waNum(tel)?(()=>{const t=el('textarea',{rows:'4'});t.value=msgWA(p);const lk=el('a',{class:'wa grand',href:lienWA(p,t.value),target:'_blank',rel:'noopener',onclick:()=>{lk.href=lienWA(p,t.value);noterWA(p)}},'Envoyer sur WhatsApp');t.addEventListener('input',()=>{lk.href=lienWA(p,t.value)});
    return el('div',{class:'wab'},el('div',{class:'m'},'Message WhatsApp (modifiable avant envoi)'),
      (()=>{const v=el('div',{class:'wav'});const def=ROLE==='admin'?'raphael':'theo';for(const[id,l]of [['raphael','Version Raphaël'],['theo','Version Théo']]){const bt=el('button',{class:id===def?'on':'',onclick:()=>{t.value=msgWA(p,id);lk.href=lienWA(p,t.value);v.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===bt))}},l);v.append(bt)}return v})(),t,lk)})():el('div',{class:'m',style:'margin-top:10px'},'Pas de numéro de téléphone pour WhatsApp.'),
@@ -496,7 +497,7 @@ function exporter(){const nomCol=Object.fromEntries(COLS);const d=t=>t?new Date(
  const FIXES=['Arrivé le','Prénom','Nom','E-mail','Téléphone','Profil','Colonne','Source','Où il en est','Situation','Échéance','Distance','Choix au rendez-vous','Rendez-vous','Type de rendez-vous','Premier message','Relance 1','Relance 2','Prochaine relance','Montant','Notes'];
  const repK=[...new Set(P.flatMap(p=>Object.keys(p.rep||{})))].filter(k=>!FIXES.some(f=>f.toLowerCase()===String(k).toLowerCase()));
  const T=['Arrivé le','Prénom','Nom','E-mail','Téléphone','Profil','Colonne','Source','Où il en est','Situation','Échéance','Distance','Choix au rendez-vous','Rendez-vous','Type de rendez-vous','Premier message','Relance 1','Relance 2','Prochaine relance','Montant','Notes',...repK];
- const L=P.map(p=>{const a=p.attr||{};return [d(p.cree),a.PRENOM||'',a.NOM||p.nom||'',p.email,a.TELEPHONE||p.tel||'',a.SEGMENT||'',nomCol[p.col]||p.col||'',a.SOURCE||'',a.MOTIVATION||'',a.SITUATION||'',a.ECHEANCE||'',a.DISTANCE||'',a.RDV_CHOIX||'',p.rdv&&p.rdv.debut?d(p.rdv.debut):'',p.rdv?(p.rdv.type==='gratuit'?'Gratuit':p.rdv.type?'Payant 50 €':''):'',p.d_msg||'',p.d_r1||'',p.d_r2||'',p.d_next||'',p.montant||'',p.notes||'',...repK.map(k=>(p.rep||{})[k]||'')]});
+ const L=P.map(p=>{const a=p.attr||{};return [d(p.cree),a.PRENOM||'',a.NOM||p.nom||'',p.email,a.TELEPHONE||p.tel||'',a.SEGMENT||'',nomCol[p.col]||p.col||'',a.SOURCE||'',a.MOTIVATION||'',a.SITUATION||'',a.ECHEANCE||'',a.DISTANCE||'',a.RDV_CHOIX||'',p.rdv&&p.rdv.debut?d(p.rdv.debut):'',p.rdv?(p.rdv.type==='decouverte'?'Appel découverte':p.rdv.type?'Payant 50 €':''):'',p.d_msg||'',p.d_r1||'',p.d_r2||'',p.d_next||'',p.montant||'',p.notes||'',...repK.map(k=>(p.rep||{})[k]||'')]});
  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
  const csv='\\ufeff'+[T,...L].map(r=>r.map(q).join(';')).join('\\r\\n');
  const u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=el('a',{href:u,download:'crm-prospects-'+new Date().toISOString().slice(0,10)+'.csv'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}

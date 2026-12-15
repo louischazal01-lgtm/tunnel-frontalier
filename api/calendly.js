@@ -99,17 +99,17 @@ export default async function handler(req, res) {
     if ((!r || r.status >= 500 || r.status === 429) && redisConfig()) {
       try { await pipeline([['RPUSH', 'brevo_retry', JSON.stringify({ email, attributes: { RDV_RESERVE: today }, updateEnabled: true })]]); } catch {}
     }
-    // Détail du rendez-vous (type gratuit / payant, date) pour le suivi
+    // Détail du rendez-vous (type découverte / payant, date) pour le suivi
     if (redisConfig()) {
       try {
         const ev = d.payload?.scheduled_event || {};
         const nom = String(ev.name || '').slice(0, 120);
-        const type = /information|gratuit|d[ée]couverte|pr[ée]sentation/i.test(nom) ? 'gratuit' : 'payant';
+        const type = /information|d[ée]couverte|pr[ée]sentation/i.test(nom) ? 'decouverte' : 'payant';
         await pipeline([['HSET', 'rdv:' + email, 'nom', nom, 'type', type, 'debut', String(ev.start_time || ''), 't', String(Date.now())], ['EXPIRE', 'rdv:' + email, 60 * 60 * 24 * 400]]);
       } catch {}
     }
     // CRM : un prospect qui réserve passe en « Appel pré-qualif booké », ou en « Consultation 50 € réservée » pour la consultation payante (sauf s'il est déjà plus loin)
-    const payant = !/information|gratuit|d[ée]couverte|pr[ée]sentation/i.test(String(d.payload?.scheduled_event?.name || ''));
+    const payant = !/information|d[ée]couverte|pr[ée]sentation/i.test(String(d.payload?.scheduled_event?.name || ''));
     if (redisConfig()) {
       try {
         const k = 'crm:' + email;
