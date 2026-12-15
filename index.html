@@ -527,7 +527,7 @@ function render(){
         <p class="help" style="margin-bottom:18px">${appelGratuit() ? "Appel découverte d'une heure, en visio avec Théo de mon équipe, pour vous présenter l'accompagnement Swiss Propulsion et voir ensemble s'il correspond à votre projet en Suisse." : "Consultation personnalisée de 45 minutes en visio, 50 € : analyse de votre dossier, de votre canton cible et de vos chances réelles. Les 50 € sont déduits si vous démarrez l'accompagnement dans les 15 jours."}</p>
         <div class="cal-wrap"><div id="cal-embed"><div class="cal-loading">Chargement des créneaux…</div></div></div>
         <button class="lien-mini" data-rappel>Aucun créneau ne me convient, rappelez-moi</button>
-        ${seg==='tiede' ? (appelGratuit() ? `<button class="lien-mini" data-payant>Je préfère une consultation personnalisée de 45 min (50 €)</button>` : `<button class="lien-mini" data-gratuit>Revenir à l'appel découverte gratuit</button>`) : ''}
+        ${seg==='tiede' ? (appelGratuit() ? `<button class="lien-mini" data-payant>Je préfère une consultation personnalisée de 45 min (50 €)</button>` : `<button class="lien-mini" data-gratuit>Revenir à l'appel découverte Swiss Propulsion</button>`) : ''}
         <p class="help" style="text-align:center;margin-top:14px">Votre cadeau : <a href="/guide-7-erreurs.pdf" target="_blank" rel="noopener" data-gift style="color:var(--gold-hi)">le guide des 7 erreurs (PDF)</a></p>
       </div>`;
     } else {
