@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { prospects as prospectsListe } from '../lib/leads.js';
 import { pipeline, redisConfig } from '../lib/redis.js';
 import { nettoyerAttr } from '../lib/libelles.js';
+import { consentements, lignesConsentement } from '../lib/consent.js';
 
 export const COLONNES = [
   ['a_traiter', 'Leads à traiter'],
@@ -155,10 +156,14 @@ async function donnees() {
         const evts = [];
         for (const sid of sidsPar[i]) for (const x of parSid.get(sid) || []) { try { const o = JSON.parse(x); if (o.e === 'rep' && o.k && o.v) evts.push(o); } catch {} }
         evts.sort((a, b) => a.t - b.t).forEach(o => { brut[o.k] = o.v; });
-        try { const rr = r1[2 * i] ? JSON.parse(r1[2 * i]) : {}; for (const k of Object.keys(REP_LIB)) if (rr[k]) brut[k] = rr[k]; } catch {}
+        let rr = {};
+        try { rr = r1[2 * i] ? JSON.parse(r1[2 * i]) : {}; for (const k of Object.keys(REP_LIB)) if (rr[k]) brut[k] = rr[k]; } catch {}
+        // Accords donnés dans le tunnel (appel, SMS / WhatsApp)
+        if (rr.c_appel !== undefined || rr.c_msg !== undefined || rr.contact !== undefined) { parMail.get(e).cons = consentements(rr); parMail.get(e).consL = lignesConsentement(rr); }
         const rep = {};
         const segP = String(brut.segment || (parMail.get(e).attr || {}).SEGMENT || '');
         for (const [k, t] of Object.entries(REP_LIB)) if (brut[k]) rep[t.q] = k === 'rdv' && brut[k] === 'rdv_now' && /^chaud$/i.test(segP) ? 'Appel découverte' : (t.v && t.v[brut[k]]) || String(brut[k]);
+        for (const [t, v] of parMail.get(e).consL || []) rep[t] = v;
         if (Object.keys(rep).length) parMail.get(e).rep = rep;
       });
     } catch {}
@@ -351,6 +356,7 @@ button{cursor:pointer}button.p{background:#F26C0D;border-color:#F26C0D;color:#ff
 .card{background:#1C1C20;border:1px solid #2A2A2E;border-radius:10px;padding:9px 10px;margin-bottom:8px;cursor:pointer}
 .card:hover{border-color:#F26C0D}.card .n{font-weight:600}.card .m{color:#9A9AA2;font-size:12px;margin-top:3px}
 .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;margin:4px 4px 0 0;background:#26262B;color:#CCC}
+.tag.t-ok{background:#123524;color:#4ADE80}.tag.t-non{background:#3A1717;color:#F87171}
 .t-chaud{background:#4A1D0A;color:#FDBA74}.t-tiede{background:#3A300A;color:#FDE68A}.t-froid{background:#0A2A3A;color:#93C5FD}.t-rel{background:#7C2D12;color:#FFF}
 .fond{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-start;justify-content:center;padding:30px 12px;overflow-y:auto;z-index:10}
 .fiche{background:#141417;border:1px solid #2A2A2E;border-radius:14px;max-width:680px;width:100%;padding:20px}
@@ -412,6 +418,13 @@ async function charger(){const r=await fetch('/api/crm${Q}&data=1',{cache:'no-st
 let MOI='';
 // Pas de WhatsApp pour les profils froids
 const froid=p=>String((p.attr||{}).SEGMENT||'').toLowerCase().startsWith('froid');
+// Accords donnés dans le tunnel : appel et SMS / WhatsApp
+const sansWA=p=>!!(p.cons&&p.cons.msg==='non');
+function consTags(p){const c=p.cons;if(!c)return el('span',{class:'tag',title:'Accords non enregistrés pour ce prospect'},'Accords ?');
+ return [el('span',{class:'tag '+(c.appel==='oui'?'t-ok':'t-non')},c.appel==='oui'?'Appel OK':'Ne pas appeler'),el('span',{class:'tag '+(c.msg==='oui'?'t-ok':'t-non')},c.msg==='oui'?'WhatsApp OK':'Pas de WhatsApp')]}
+function consBloc(p){const c=p.cons;const lab=v=>v==='oui'?'Oui':v==='non'?'Non':'Non renseigné';
+ if(!c)return el('div',{class:'m',style:'margin-top:4px'},'Accords (appel, WhatsApp) : non enregistrés pour ce prospect.');
+ return el('div',{class:'m',style:'margin-top:4px'},'Accepte d\\'être appelé(e) : ',el('b',{style:'color:'+(c.appel==='oui'?'#4ADE80':'#F87171')},lab(c.appel)),' · SMS / WhatsApp : ',el('b',{style:'color:'+(c.msg==='oui'?'#4ADE80':'#F87171')},lab(c.msg)),c.ancien?' (ancienne case unique)':'',c.rappel?' · a cliqué « rappelez-moi »':'')}
 const prenomMoi=()=>{if(ROLE==='admin')return 'Raphaël';const n=String(MOI||'');if(/^th[eé]o/i.test(n))return 'Théo';const x=n.split(/[\\s._-]|(?=[A-Z])/).filter(Boolean)[0]||n;return x.charAt(0).toUpperCase()+x.slice(1)};
 function waNum(t){let d=String(t||'').replace(/[^\\d+]/g,'');if(d.startsWith('+'))d=d.slice(1);else if(d.startsWith('00'))d=d.slice(2);else if(/^0\\d{9}$/.test(d))d='33'+d.slice(1);return d.replace(/\\D/g,'').length>=8?d.replace(/\\D/g,''):''}
 function prenomDe(p){const a=p.attr||{};const x=String(a.PRENOM||nomDe(p)||'').trim().split(/\\s+/)[0]||'';return x.toLowerCase().replace(/(^|-)(.)/g,(m,a,c)=>a+c.toUpperCase())}
@@ -446,8 +459,8 @@ function dessiner(){const q=$('#q').value.trim().toLowerCase();const b=$('#b');b
   for(const p of liste){const a=p.attr,seg=String(a.SEGMENT||'').toLowerCase();
    const k=el('div',{class:'card',draggable:'true',ondragstart:e=>e.dataTransfer.setData('text/plain',p.email),onclick:()=>ouvrir(p)},
     el('div',{class:'n'},nomDe(p)),el('div',{class:'m'},'Intérêt le '+(fd(p.cree)||'?')+(a.SOURCE||p.source?' · '+(a.SOURCE||p.source):'')),
-    el('div',{},seg?el('span',{class:'tag t-'+(seg.startsWith('chaud')?'chaud':seg.startsWith('ti')?'tiede':'froid')},a.SEGMENT):null,(p.rdv&&p.rdv.debut)?el('span',{class:'tag'},'RDV '+fdh(p.rdv.debut)+(p.rdv.type==='decouverte'?' · découverte':p.rdv.type==='payant'?' · 50 €':'')):a.RDV_RESERVE?el('span',{class:'tag',title:'Date à laquelle le rendez-vous a été réservé'},'Réservé le '+fd(a.RDV_RESERVE)):null,aRelancer(p)?el('span',{class:'tag t-rel'},(p.d_next?'À relancer':(etape(p)||{}).lib+' à faire')):echeance(p)?el('span',{class:'tag'},(p.d_next?'Relance':(etape(p)||{}).lib)+' le '+fd(echeance(p))):p.d_fin?el('span',{class:'tag'},'Message final envoyé'):null),
-    waNum(a.TELEPHONE||p.tel)&&!froid(p)?el('a',{class:'wa',href:lienWA(p,msgWA(p)),target:'_blank',rel:'noopener',onclick:e=>{e.stopPropagation();noterWA(p)}},'WhatsApp'):null);
+    el('div',{},seg?el('span',{class:'tag t-'+(seg.startsWith('chaud')?'chaud':seg.startsWith('ti')?'tiede':'froid')},a.SEGMENT):null,(p.rdv&&p.rdv.debut)?el('span',{class:'tag'},'RDV '+fdh(p.rdv.debut)+(p.rdv.type==='decouverte'?' · découverte':p.rdv.type==='payant'?' · 50 €':'')):a.RDV_RESERVE?el('span',{class:'tag',title:'Date à laquelle le rendez-vous a été réservé'},'Réservé le '+fd(a.RDV_RESERVE)):null,consTags(p),aRelancer(p)?el('span',{class:'tag t-rel'},(p.d_next?'À relancer':(etape(p)||{}).lib+' à faire')):echeance(p)?el('span',{class:'tag'},(p.d_next?'Relance':(etape(p)||{}).lib)+' le '+fd(echeance(p))):p.d_fin?el('span',{class:'tag'},'Message final envoyé'):null),
+    waNum(a.TELEPHONE||p.tel)&&!froid(p)&&!sansWA(p)?el('a',{class:'wa',href:lienWA(p,msgWA(p)),target:'_blank',rel:'noopener',onclick:e=>{e.stopPropagation();noterWA(p)}},'WhatsApp'):null);
    l.append(k)}
   b.append(c)}}
 let filtreRel=false;
@@ -459,7 +472,7 @@ function ouvrir(p){cur=p;const a=p.attr,fi=$('#fi');fi.textContent='';
  fi.append(el('h3',{},nomDe(p)),el('div',{class:'m'},p.email,tel?' · ':'',tel?el('a',{href:'tel:'+tel.replace(/\\s/g,'')},tel):null),
   el('div',{class:'m',style:'margin-top:4px'},'Intérêt manifesté le '+(fd(p.cree)||'?')+' · ',el('a',{href:'/api/suivi?p='+encodeURIComponent(p.email),target:'_blank',rel:'noopener'},'Parcours détaillé')),
   (p.rdv&&p.rdv.debut)?el('div',{class:'m',style:'margin-top:4px;color:#FB923C'},'Rendez-vous Calendly le '+fdh(p.rdv.debut)+' (heure de Paris)'+(p.rdv.type==='decouverte'?', appel découverte':p.rdv.type==='payant'?', consultation 50 €':'')):(a.RDV_RESERVE?el('div',{class:'m',style:'margin-top:4px'},'Rendez-vous réservé sur Calendly le '+fd(a.RDV_RESERVE)+' (date et heure du rendez-vous : voir Calendly)'):''),
-  froid(p)?'':waNum(tel)?(()=>{const e0=etape(p);let N=e0&&e0.le<=aujourd()?e0.n:0,QUI=ROLE==='admin'?'raphael':'theo';const t=el('textarea',{rows:'5'});t.value=msgWA(p,QUI,N);const lk=el('a',{class:'wa grand',href:lienWA(p,t.value),target:'_blank',rel:'noopener',onclick:()=>{lk.href=lienWA(p,t.value);noterWA(p,N)}},'Envoyer sur WhatsApp');t.addEventListener('input',()=>{lk.href=lienWA(p,t.value)});
+  consBloc(p),froid(p)?'':sansWA(p)?el('div',{class:'m',style:'margin-top:10px;color:#F87171'},'Pas d\\'accord pour SMS / WhatsApp : pas de message WhatsApp.'):waNum(tel)?(()=>{const e0=etape(p);let N=e0&&e0.le<=aujourd()?e0.n:0,QUI=ROLE==='admin'?'raphael':'theo';const t=el('textarea',{rows:'5'});t.value=msgWA(p,QUI,N);const lk=el('a',{class:'wa grand',href:lienWA(p,t.value),target:'_blank',rel:'noopener',onclick:()=>{lk.href=lienWA(p,t.value);noterWA(p,N)}},'Envoyer sur WhatsApp');t.addEventListener('input',()=>{lk.href=lienWA(p,t.value)});
    return el('div',{class:'wab'},el('div',{class:'m'},'Message WhatsApp (modifiable avant envoi)'),
      (()=>{const v=el('div',{class:'wav'});for(const[id,l]of [['raphael','Version Raphaël'],['theo','Version Théo']]){const bt=el('button',{class:id===QUI?'on':'',onclick:()=>{QUI=id;t.value=msgWA(p,QUI,N);lk.href=lienWA(p,t.value);v.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===bt))}},l);v.append(bt)}return v})(),
      (()=>{const v=el('div',{class:'wav'});for(const[n,l]of [[0,'Premier message'],[1,'Relance 1 (J+1)'],[2,'Relance 2 (J+3)'],[3,'Message final']]){const bt=el('button',{class:n===N?'on':'',onclick:()=>{N=n;t.value=msgWA(p,QUI,N);lk.href=lienWA(p,t.value);v.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===bt))}},l);v.append(bt)}return v})(),

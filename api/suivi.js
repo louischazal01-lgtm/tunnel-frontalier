@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import { pipeline, jour, redisConfig } from '../lib/redis.js';
 import { nettoyerAttr } from '../lib/libelles.js';
+import { lignesConsentement } from '../lib/consent.js';
 import { prospects as prospectsListe } from '../lib/leads.js';
 
 const DEBUT = process.env.SUIVI_DEBUT || '2026-12-04';
@@ -449,6 +450,7 @@ async function afficherFiche(res, email, j, PTR = '') {
     if (rep.segment) lignes.push(['Profil', { chaud: 'Chaud', tiede: 'Tiède', froid: 'Froid' }[rep.segment] || rep.segment]);
     if (rep.stage) lignes.push(['Dernière étape', rep.stage]);
     if (rep.news) lignes.push(['Newsletter', 'Oui']);
+    if (rep.c_appel !== undefined || rep.c_msg !== undefined || rep.contact !== undefined) lignes.push(...lignesConsentement(rep));
   } else {
     for (const [k, t] of [['MOTIVATION', 'Où en est son projet'], ['SITUATION', 'Sa situation'], ['DISTANCE', 'Distance'], ['ECHEANCE', 'Quand partir'], ['SOURCE', 'Comment il vous a connu'], ['SEGMENT', 'Profil'], ['RDV_CHOIX', 'Choix au rendez-vous'], ['ETAPE', 'Dernière étape']]) if (a[k]) lignes.push([t, a[k]]);
   }
