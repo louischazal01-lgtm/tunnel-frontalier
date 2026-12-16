@@ -108,16 +108,16 @@ export default async function handler(req, res) {
         await pipeline([['HSET', 'rdv:' + email, 'nom', nom, 'type', type, 'debut', String(ev.start_time || ''), 't', String(Date.now())], ['EXPIRE', 'rdv:' + email, 60 * 60 * 24 * 400]]);
       } catch {}
     }
-    // CRM : un prospect qui réserve passe en « Appel pré-qualif booké », ou en « Consultation 50 € réservée » pour la consultation payante (sauf s'il est déjà plus loin)
+    // CRM : un prospect qui réserve l'appel découverte passe en « Appel closing booké », ou en « Consultation 50 € réservée » pour la consultation payante (sauf s'il est déjà plus loin)
     const payant = !/information|d[ée]couverte|pr[ée]sentation/i.test(String(d.payload?.scheduled_event?.name || ''));
     if (redisConfig()) {
       try {
         const k = 'crm:' + email;
         const [col, hist] = await pipeline([['HGET', k, 'col'], ['HGET', k, 'hist']]);
-        if (!col || ['a_traiter', 'contacte', 'relance', 'injoignable', 'no_show', 'consult50'].includes(col)) {
+        if (!col || ['a_traiter', 'contacte', 'relance', 'injoignable', 'no_show', 'consult50', 'preq'].includes(col)) {
           let h = []; try { h = hist ? JSON.parse(hist) : []; } catch {}
           h.unshift({ t: Date.now(), a: 'Rendez-vous réservé sur Calendly' + (d.payload?.scheduled_event?.name ? ' (' + String(d.payload.scheduled_event.name).slice(0, 80) + ')' : '') });
-          await pipeline([['HSET', k, 'col', payant ? 'consult50' : 'preq', 'maj', String(Date.now()), 'hist', JSON.stringify(h.slice(0, 60))]]);
+          await pipeline([['HSET', k, 'col', payant ? 'consult50' : 'closing', 'maj', String(Date.now()), 'hist', JSON.stringify(h.slice(0, 60))]]);
         }
       } catch {}
     }

@@ -127,9 +127,11 @@ async function donnees() {
       if (rv && (rv.debut || rv.t)) p.rdv = { debut: rv.debut || '', type: rv.type ? (rv.type === 'payant' ? 'payant' : 'decouverte') : '', reserve: rv.t ? +rv.t : null };
       if (deb) p.cree = new Date(deb).toISOString();
       // Réservation : consultation payante (50 €) dans sa propre colonne, appel découverte en « pré-qualif »
-      const colResa = p.rdv && p.rdv.type === 'payant' ? 'consult50' : 'preq';
+      const colResa = p.rdv && p.rdv.type === 'payant' ? 'consult50' : 'closing';
       // Reprise unique : les consultations payantes rangées automatiquement en « pré-qualif » avant la création de la colonne
       if (s.col === 'preq' && colResa === 'consult50' && !s.mig50) { s.col = 'consult50'; migrer.push(['HSET', 'crm:' + e, 'col', 'consult50', 'mig50', '1']); }
+      // Reprise unique : les appels découverte réservés sur Calendly, rangés automatiquement en « pré-qualif », passent en « Appel closing booké »
+      else if (s.col === 'preq' && p.rdv && p.rdv.type === 'decouverte' && !s.migcl) { s.col = 'closing'; migrer.push(['HSET', 'crm:' + e, 'col', 'closing', 'migcl', '1']); }
       p.col = COLS.has(s.col) ? s.col : (p.attr.RDV_RESERVE ? colResa : 'a_traiter');
       for (const k of CHAMPS_TEXTE) if (s[k]) p[k] = s[k];
       if (s.cree && !p.cree) p.cree = new Date(+s.cree).toISOString();
@@ -141,7 +143,7 @@ async function donnees() {
     });
     if (migrer.length) { try { await pipeline(migrer); } catch {} }
   } else {
-    for (const p of parMail.values()) { p.col = p.attr.RDV_RESERVE ? 'preq' : 'a_traiter'; p.hist = []; }
+    for (const p of parMail.values()) { p.col = p.attr.RDV_RESERVE ? 'closing' : 'a_traiter'; p.hist = []; }
   }
   // Toutes les réponses au questionnaire : parcours enregistré (chaque réponse donnée) + fiche du suivi
   if (redisConfig() && mails.length) {
