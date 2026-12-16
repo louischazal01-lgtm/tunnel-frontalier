@@ -331,6 +331,8 @@ function segment(){
 // Prénom affiché : enlève les civilités, gère « de Lacropte AURÉLIA » et « DUPONT Jean » (même logique que côté serveur)
 function prenomDe(brut){const x=prenomBrut(brut);return x===x.toUpperCase()?x.toLowerCase().replace(/(^|-)(.)/g,(m,a,c)=>a+c.toUpperCase()):x}
 function prenomBrut(brut){let t=String(brut||'').trim().split(/\s+/).filter(Boolean);const CIV=/^(m|mr|mr\.|m\.|mme|mme\.|mlle|monsieur|madame|mademoiselle|dr|dr\.)$/i;while(t.length>1&&CIV.test(t[0]))t.shift();if(t.length<2)return t[0]||'';const maj=w=>w.length>1&&w===w.toUpperCase()&&w!==w.toLowerCase();if(/^(de|du|des|d'|le|la|van|von|da|di)$/i.test(t[0]))return t[t.length-1];const nb=t.filter(maj).length;if(nb>0&&nb<t.length&&maj(t[0]))return t[t.findIndex(w=>!maj(w))];return t[0]}
+// Prénom / nom : espaces nettoyés, et belle casse si tout est en majuscules ou en minuscules (« AURÉLIA » → « Aurélia »)
+function joliNom(v){const x=String(v||'').trim().replace(/\s+/g,' ');if(!x)return'';if(x!==x.toUpperCase()&&x!==x.toLowerCase())return x;return x.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu,(m,a,c)=>a+c.toUpperCase()).replace(/(^|\s)(De|Du|Des|Le|La|Van|Von|Der|Den|Del|Della|Da|Di|Dos|Das)(?=\s)/g,(m,a,w)=>a+w.toLowerCase())}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 function drawPhases(ph){
@@ -453,8 +455,12 @@ function render(){
     html=`<div class="step">
       <h1 style="font-size:34px;margin-bottom:26px">Dernière étape</h1>
       <div class="field">
-        <label for="f_nom">Prénom et Nom <span class="req">*</span></label>
-        <input type="text" id="f_nom" autocomplete="name" placeholder="Marc Dubois" value="${esc(D.nom||'')}">
+        <label for="f_prenom">Prénom <span class="req">*</span></label>
+        <input type="text" id="f_prenom" autocomplete="given-name" placeholder="Marc" value="${esc(D.prenom||'')}">
+      </div>
+      <div class="field">
+        <label for="f_nom">Nom <span class="req">*</span></label>
+        <input type="text" id="f_nom" autocomplete="family-name" placeholder="Dubois" value="${esc(D.nom_famille||'')}">
       </div>
       <div class="field">
         <label for="f_tel">Votre numéro de téléphone${tel?' <span class="req">*</span>':''}</label>
@@ -482,7 +488,7 @@ function render(){
   }
 
   else if(S.kind==='done'){
-    const first=prenomDe(D.nom);
+    const first=D.prenom||prenomDe(D.nom);
     window.LEAD = {...D, segment:segment()};
     console.log('[lead]', window.LEAD);
     push('complete');
@@ -637,14 +643,16 @@ function bind(S){
       D.email=v;
     }
     if(S.kind==='identity'){
-      const n=main.querySelector('#f_nom').value.trim();
-      if(n.length<2){err.textContent="Votre prénom, au minimum.";return}
+      const pr=joliNom(main.querySelector('#f_prenom').value), nf=joliNom(main.querySelector('#f_nom').value);
+      if(pr.length<2){err.textContent="Il manque votre prénom.";return}
+      if(nf.length<1){err.textContent="Il manque votre nom.";return}
+      const n=pr+' '+nf;
       if(!main.querySelector('#c_cgu').checked){err.textContent="Il faut accepter la politique de confidentialité.";return}
       const T=lireTel();
       if(segment()!=='froid' && T.n<7){err.textContent="Il manque votre numéro de téléphone pour qu'on puisse vous rappeler.";return}
       if(T.n && T.n<7){err.textContent="Ce numéro semble incomplet.";return}
       if(T.n && !main.querySelector('#c_appel').checked){err.textContent="Cochez la case pour accepter d'être appelé(e) au sujet de votre projet.";return}
-      D.nom=n; D.tel=T.tel; D.cgu=true;
+      D.nom=n; D.prenom=pr; D.nom_famille=nf; D.tel=T.tel; D.cgu=true;
       // Preuve des consentements : choix, date et version du texte accepté
       D.c_appel=!!T.n && main.querySelector('#c_appel').checked;
       D.c_msg=!!T.n && main.querySelector('#c_msg').checked;

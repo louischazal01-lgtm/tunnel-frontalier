@@ -273,7 +273,7 @@ export default async function handler(req, res) {
       const v = String(b[c]).slice(0, c === 'notes' ? 5000 : 120);
       if (c.startsWith('d_') && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) continue;
       set.push(c, v);
-      if (c !== 'notes' && v !== (cur[c] || '')) hist.unshift({ t: Date.now(), a: ({ d_msg: 'Premier message', d_r1: 'Relance 1', d_r2: 'Relance 2', d_fin: 'Message final', d_next: 'Prochaine relance', tel: 'Téléphone', nom: 'Nom', montant: 'Montant' })[c] + ' : ' + (v || 'effacé'), par: qui.nom });
+      if (c !== 'notes' && v !== (cur[c] || '')) hist.unshift({ t: Date.now(), a: ({ d_msg: 'Premier message', d_r1: 'Relance (J+5)', d_r2: 'Relance 2', d_fin: 'Message final', d_next: 'Prochaine relance', tel: 'Téléphone', nom: 'Nom', montant: 'Montant' })[c] + ' : ' + (v || 'effacé'), par: qui.nom });
     }
     set.push('hist', JSON.stringify(hist.slice(0, 60)));
     cmds.push(['HSET', k, ...set]);
@@ -405,12 +405,11 @@ const aujourd=()=>new Date().toISOString().slice(0,10);
 const fd=s=>s?new Date(s).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}):'';
 const fdh=s=>{if(!s)return'';const d=new Date(s);return d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',timeZone:'Europe/Paris'})+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'})};
 const nomDe=p=>p.nom||[p.attr.PRENOM,p.attr.NOM].filter(Boolean).join(' ')||p.email;
-// Relances automatiques : J+1 et J+3 après le premier message, puis message final 3 jours après la relance 2
+// Relances (décision du 16/12 : 4 contacts en 10 jours, e-mails compris) : premier message le jour même,
+// une seule relance WhatsApp à J+5, puis plus rien côté équipe (Brevo envoie un e-mail à J+2 et à J+10)
 const plusJ=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
-function etape(p){if(!p.d_msg||p.d_fin||!['contacte','relance'].includes(p.col))return null;
- if(!p.d_r1)return{n:1,lib:'Relance 1',le:plusJ(p.d_msg,1)};
- if(!p.d_r2){const a=plusJ(p.d_msg,3),b=plusJ(p.d_r1,1);return{n:2,lib:'Relance 2',le:a>b?a:b}}
- return{n:3,lib:'Message final',le:plusJ(p.d_r2,3)}}
+function etape(p){if(!p.d_msg||p.d_fin||p.d_r1||!['contacte','relance'].includes(p.col))return null;
+ return{n:1,lib:'Relance (J+5)',le:plusJ(p.d_msg,5)}}
 const echeance=p=>p.d_next||(etape(p)||{}).le||'';
 const aRelancer=p=>{const e=echeance(p);return !!e&&e<=aujourd()&&!['close','perdu','non_qualifie'].includes(p.col)};
 async function charger(){const r=await fetch('/api/crm${Q}&data=1',{cache:'no-store'});if(!r.ok){$('#b').textContent='Erreur de chargement.';return}const j=await r.json();COLS=j.colonnes;P=j.prospects;ROLE=j.role;MOI=j.nom;CLOSER=j.closer;$('#acc').style.display=ROLE==='admin'?'':'none';$('#exp').style.display=ROLE==='admin'?'':'none';dessiner()}
@@ -432,9 +431,7 @@ function prenomDe(p){const a=p.attr||{};const x=String(a.PRENOM||nomDe(p)||'').t
 function msgWA(p,qui,n){const pr=prenomDe(p),bj='Bonjour'+(pr?' '+pr:'')+', ';qui=qui||(ROLE==='admin'?'raphael':'theo');
  if(n===undefined){const e=etape(p);n=e&&e.le<=aujourd()?e.n:0}
  const sig=qui==='theo'?'Théo':'Raphaël',avec=qui==='theo'?"un échange d'une heure":"un échange d'une heure avec Théo, de mon équipe";
- if(n===1)return bj+"je me permets de revenir vers vous au sujet de votre projet professionnel en Suisse. Seriez-vous disponible pour "+avec+" ?\\n\\n"+sig;
- if(n===2)return bj+"je reviens vers vous concernant votre projet en Suisse. Je reste disponible pour organiser "+avec+", si c'est toujours d'actualité pour vous.\\n\\n"+sig;
- if(n===3)return bj+"sans retour de votre part, j'en conclus que vous n'êtes pas intéressé(e). Je ne vous recontacterai plus. Je vous souhaite une bonne continuation dans votre projet.\\n\\n"+sig;
+ if(n===1)return bj+"je reviens vers vous une dernière fois au sujet de votre projet professionnel en Suisse. Si le moment n'est pas le bon, aucun souci : je reste disponible si votre projet évolue, il suffit de me répondre ici.\\n\\n"+sig;
  if(qui==='theo')return bj+"c'est Théo, de l'équipe de Raphaël Esparon. Vous avez manifesté votre intérêt pour un projet professionnel en Suisse en remplissant notre questionnaire, et nous vous en remercions. Seriez-vous disponible pour un échange d'une heure ? Ce serait l'occasion de me présenter votre situation et vos projets, afin que nous puissions vous orienter au mieux.";
  return bj+"c'est Raphaël Esparon. Vous avez manifesté votre intérêt pour un projet professionnel en Suisse en remplissant mon questionnaire, et je vous en remercie. Seriez-vous disponible pour un échange d'une heure avec Théo, de mon équipe ? Ce serait l'occasion de lui présenter votre situation et vos projets, afin que nous puissions vous orienter au mieux."}
 const lienWA=(p,txt)=>'https://wa.me/'+waNum(p.attr.TELEPHONE||p.tel)+'?text='+encodeURIComponent(txt);
@@ -475,9 +472,9 @@ function ouvrir(p){cur=p;const a=p.attr,fi=$('#fi');fi.textContent='';
   consBloc(p),froid(p)?'':sansWA(p)?el('div',{class:'m',style:'margin-top:10px;color:#F87171'},'Pas d\\'accord pour SMS / WhatsApp : pas de message WhatsApp.'):waNum(tel)?(()=>{const e0=etape(p);let N=e0&&e0.le<=aujourd()?e0.n:0,QUI=ROLE==='admin'?'raphael':'theo';const t=el('textarea',{rows:'5'});t.value=msgWA(p,QUI,N);const lk=el('a',{class:'wa grand',href:lienWA(p,t.value),target:'_blank',rel:'noopener',onclick:()=>{lk.href=lienWA(p,t.value);noterWA(p,N)}},'Envoyer sur WhatsApp');t.addEventListener('input',()=>{lk.href=lienWA(p,t.value)});
    return el('div',{class:'wab'},el('div',{class:'m'},'Message WhatsApp (modifiable avant envoi)'),
      (()=>{const v=el('div',{class:'wav'});for(const[id,l]of [['raphael','Version Raphaël'],['theo','Version Théo']]){const bt=el('button',{class:id===QUI?'on':'',onclick:()=>{QUI=id;t.value=msgWA(p,QUI,N);lk.href=lienWA(p,t.value);v.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===bt))}},l);v.append(bt)}return v})(),
-     (()=>{const v=el('div',{class:'wav'});for(const[n,l]of [[0,'Premier message'],[1,'Relance 1 (J+1)'],[2,'Relance 2 (J+3)'],[3,'Message final']]){const bt=el('button',{class:n===N?'on':'',onclick:()=>{N=n;t.value=msgWA(p,QUI,N);lk.href=lienWA(p,t.value);v.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===bt))}},l);v.append(bt)}return v})(),
+     (()=>{const v=el('div',{class:'wav'});for(const[n,l]of [[0,'Premier message'],[1,'Relance (J+5)']]){const bt=el('button',{class:n===N?'on':'',onclick:()=>{N=n;t.value=msgWA(p,QUI,N);lk.href=lienWA(p,t.value);v.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===bt))}},l);v.append(bt)}return v})(),
      e0?el('div',{class:'m',style:'margin-top:6px'},e0.lib+(e0.le<=aujourd()?" à envoyer aujourd'hui":' prévue le '+fd(e0.le))):null,t,lk)})():el('div',{class:'m',style:'margin-top:10px'},'Pas de numéro de téléphone pour WhatsApp.'),
-  el('div',{class:'g'},el('label',{class:'w'},'Colonne',sel),champ('Premier message','d_msg','date',p.d_msg),champ('Relance 1','d_r1','date',p.d_r1),champ('Relance 2','d_r2','date',p.d_r2),champ('Message final','d_fin','date',p.d_fin),champ('Prochaine relance (alerte)','d_next','date',p.d_next),
+  el('div',{class:'g'},el('label',{class:'w'},'Colonne',sel),champ('Premier message','d_msg','date',p.d_msg),champ('Relance (J+5)','d_r1','date',p.d_r1),champ('Prochaine relance (alerte)','d_next','date',p.d_next),
    p.brevo?null:champ('Nom','nom','text',p.nom),p.brevo?null:champ('Téléphone','tel','text',p.tel),champ('Montant closé (€)','montant','text',p.montant),champ('Notes','notes','textarea',p.notes,true)),
   Object.keys(a).length||p.rep?el('div',{},el('div',{class:'m',style:'margin-top:14px'},'Réponses au questionnaire'),tb):'',
   (p.hist||[]).length?el('div',{class:'h'},...p.hist.map(h=>el('div',{},new Date(h.t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+h.a+(h.par?' ('+h.par+')':'')))):'',

@@ -25,8 +25,9 @@ export default async function handler(req, res) {
   const NEWS_LIST = parseInt(process.env.BREVO_NEWSLETTER_LIST_ID || '0', 10);
   if (!KEY) { res.status(500).json({ error: 'brevo_key_missing' }); return; }
 
-  // Prénom / Nom depuis le champ unique "Prénom et Nom"
-  const { prenom, nom } = separerNom(d.nom);
+  // Prénom / Nom : deux cases séparées dans le tunnel (depuis le 16/12).
+  // Ancien champ unique « Prénom et Nom » : on retrouve le prénom au mieux.
+  const { prenom, nom } = d.prenom ? { prenom: joliNom(d.prenom), nom: joliNom(d.nom_famille) } : separerNom(d.nom);
 
   // Codes du funnel -> libellés lisibles dans Brevo
   const LABELS = {
@@ -75,7 +76,7 @@ export default async function handler(req, res) {
   // Réponses complètes + parcours relié (affichés dans /api/suivi, fiche de la personne)
   if (redisConfig()) {
     try {
-      const champs = ['motivation', 'poste', 'situation', 'distance', 'echeance', 'recherche', 'rdv', 'source', 'segment', 'stage', 'nom', 'tel', 'news', 'contact', 'c_appel', 'c_msg', 'c_date', 'c_version'];
+      const champs = ['motivation', 'poste', 'situation', 'distance', 'echeance', 'recherche', 'rdv', 'source', 'segment', 'stage', 'nom', 'prenom', 'nom_famille', 'tel', 'news', 'contact', 'c_appel', 'c_msg', 'c_date', 'c_version'];
       const rep = {}; for (const c of champs) if (d[c] !== undefined && d[c] !== '') rep[c] = String(d[c]).slice(0, 200);
       const sid = String(d.sid || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40);
       const k = 'lead:' + email;
@@ -140,4 +141,13 @@ export function separerNom(brut) {
     return { prenom: t.slice(i).join(' '), nom: t.slice(0, i).join(' ') };
   }
   return { prenom: t[0], nom: t.slice(1).join(' ') };
+}
+
+// Belle casse si tout est en majuscules ou en minuscules (« AURÉLIA » → « Aurélia »), sinon on garde la saisie
+export function joliNom(v) {
+  const x = String(v || '').trim().replace(/\s+/g, ' ');
+  if (!x) return '';
+  if (x !== x.toUpperCase() && x !== x.toLowerCase()) return x;
+  return x.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, a, c) => a + c.toUpperCase())
+    .replace(/(^|\s)(De|Du|Des|Le|La|Van|Von|Der|Den|Del|Della|Da|Di|Dos|Das)(?=\s)/g, (m, a, w) => a + w.toLowerCase());
 }
