@@ -16,7 +16,7 @@ const ETAPES = [
   ['poste', "Q2 · Votre poste"],
   ['situation', "Q3 · Votre situation"],
   ['distance', "Q4 · Distance de la frontière"],
-  ['echeance', "Q5 · Quand partir"],
+  ['echeance', "Q5 · Ce qu'il attend (avant : quand partir)"],
   ['recherche', "Q6 · Ce que vous cherchez"],
   ['email', "Donnent leur e-mail"],
   ['identite', "Nom et téléphone"],
@@ -29,7 +29,7 @@ const LIB = {
   poste: { cadre: "Cadre ou manager", specialiste: "Expert dans son métier", employe: "Employé ou technicien", junior: "Jeune diplômé" },
   situation: { en_poste: "En poste en France", fin_contrat: "Fin de contrat", en_recherche: "En recherche", deja_en_suisse: "Déjà en Suisse" },
   distance: { moins_1h: "Moins d'1 h", '1_2h': "1 à 2 h", loin_pret: "Loin, prêt à déménager", loin_fixe: "Loin, ne déménage pas" },
-  echeance: { moins_3m: "Tout de suite", '3_6m': "3 à 6 mois", '6_12m': "6 à 12 mois", pas_date: "Pas de date" },
+  echeance: { moins_3m: "Tout de suite", '3_6m': "3 à 6 mois", '6_12m': "6 à 12 mois", pas_date: "Pas de date", demarrer: "Pour démarrer", infos_marche: "Des infos", mise_en_relation: "Mise en relation" },
   recherche: { accompagnement: "Être accompagné", avis: "Un avis d'expert", infos: "Des infos" },
   rdv: { rdv_now: "Consultation payante 50 €", rdv_decouverte: "Appel découverte", rdv_later: "Plus tard", voir_offre: "Page de l'accompagnement", rappel: "Rappel demandé" },
   source: { post_li: "Post LinkedIn", newsletter: "Newsletter", dm: "Message privé", facebook: "Groupe Facebook", bouche_oreille: "Bouche-à-oreille", recherche: "Recherche", autre: "Autre" }

@@ -231,13 +231,12 @@ const STEPS = [
     ]},
 
   { id:'echeance', ph:1, kind:'choice', req:true,
-    q:"Si on vous proposait un poste demain, vous signez quand ?",
+    q:"Qu'attendez-vous de nous en priorité ?",
     help:"Soyez honnête, il n'y a pas de mauvaise réponse.",
     opts:[
-      ['moins_3m',"Tout de suite"],
-      ['3_6m',"D'ici 3 à 6 mois"],
-      ['6_12m',"D'ici un an"],
-      ['pas_date',"Je ne sais pas"]
+      ['demarrer',"Voir si l'accompagnement me correspond, pour me lancer"],
+      ['infos_marche',"Des infos sur le marché suisse"],
+      ['mise_en_relation',"Être mis en relation avec des employeurs"]
     ]},
 
   { id:'recherche', ph:1, kind:'choice', req:true,
@@ -277,7 +276,7 @@ const STEPS = [
 ];
 
 const PROFILS = {
-  chaud: { nom:"Prêt à décoller", texte:"Votre profil, votre calendrier et votre besoin collent avec l'accompagnement. Ce qui vous manque, ce sont les codes suisses et quelqu'un pour avancer avec vous." },
+  chaud: { nom:"Prêt à décoller", texte:"Votre profil, votre projet et votre besoin collent avec l'accompagnement. Ce qui vous manque, ce sont les codes suisses et quelqu'un pour avancer avec vous." },
   tiede: { nom:"En préparation", texte:"Votre projet est réel, mais quelques points restent à clarifier avant de vous lancer. Un premier regard sur votre dossier vous fera gagner du temps." },
   froid: { nom:"En réflexion", texte:"Votre projet est encore en train de mûrir. Le bon moment pour vous informer, sans pression." }
 };
@@ -287,6 +286,7 @@ function giftHTML(){
     <p class="gift-p">Le guide que je donne à tous ceux qui démarrent. 5 minutes de lecture, à vérifier avec votre CV sous les yeux.</p>
     <a class="btn gift-btn" href="/guide-7-erreurs.pdf" target="_blank" rel="noopener" data-gift>Télécharger le guide (PDF)</a></div>`;
 }
+function petitProfil(){ return D.poste==='junior' || D.poste==='employe'; }
 function profilHTML(){
   const p=PROFILS[segment()];
   return `<div class="opts" style="margin-bottom:22px"><div class="opt multiline" style="cursor:default;background:#1F140C;border-color:#5A2E10;display:block"><span style="display:block;color:var(--muted);font-size:13px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px">Votre profil</span><span style="display:block;color:var(--gold);font-weight:700;font-size:22px;line-height:1.3;margin-bottom:6px">${p.nom}</span><span style="display:block;color:var(--muted);font-size:15px;line-height:1.5">${p.texte}</span></div></div>`;
@@ -321,10 +321,11 @@ function lireTel(){
 
 function segment(){
   // Froid : se renseigne, pas de date, veut seulement des infos, ou déjà en Suisse -> ressources par e-mail, pas d'appel
-  if(D.recherche==='infos' || D.echeance==='pas_date' || D.motivation==='curiosite' || D.situation==='deja_en_suisse') return 'froid';
+  // (16/12) « Qu'attendez-vous de nous ? » : venir pour des infos ou une mise en relation = froid (les appels perdus venaient de là)
+  if(D.recherche==='infos' || D.echeance==='pas_date' || D.echeance==='infos_marche' || D.echeance==='mise_en_relation' || D.motivation==='curiosite' || D.situation==='deja_en_suisse') return 'froid';
   // Chaud : profil expérimenté, départ dans les 3 mois, veut être accompagné, distance tenable -> appel découverte avec le closer
   const experimente = D.poste==='cadre' || D.poste==='specialiste';
-  if(experimente && D.echeance==='moins_3m' && D.recherche==='accompagnement' && D.distance!=='loin_fixe') return 'chaud';
+  if(experimente && (D.echeance==='demarrer' || D.echeance==='moins_3m') && D.recherche==='accompagnement' && D.distance!=='loin_fixe') return 'chaud';
   // Tiède : tout le reste -> appel diagnostic à 50 CHF
   return 'tiede';
 }
@@ -419,7 +420,8 @@ function render(){
       // Plus d'écran de choix : chauds et tièdes arrivent directement sur l'agenda de l'appel découverte
       const seg=segment();
       if(seg==='froid'){ i=STEPS.findIndex(s=>s.id==='source'); render(); return; }
-      D.rdv = seg==='chaud' ? 'rdv_now' : 'rdv_decouverte';
+      // (16/12) Jeune diplômé, employé ou technicien : consultation 50 € plutôt que l'appel découverte avec le closer
+      D.rdv = seg==='chaud' || petitProfil() ? 'rdv_now' : 'rdv_decouverte';
       SP('rep','rdv',D.rdv,0);
       push('rdv');
       if(!CLOSER_CAL && String(D.tel||'').replace(/\D/g,'').length<8){ i=STEPS.findIndex(s=>s.id==='tel_rdv'); render(); return; }
@@ -522,6 +524,7 @@ function render(){
         <div class="mark" style="padding:30px 0 34px"><div class="name">${BRAND.name}</div><div class="sub">${BRAND.sub}</div></div>
         <h1 style="text-align:center">Merci${first?', '+esc(first):''}.</h1>
         ${profilHTML()}
+        ${D.echeance==='mise_en_relation' ? `<p class="lede" style="text-align:center">Je ne suis pas un cabinet de recrutement : je ne présente pas de candidats aux employeurs. J'accompagne les cadres dans leur projet, de la stratégie jusqu'aux entretiens.</p>` : ''}
         <p class="lede" style="text-align:center">Quand votre projet se précisera, revenez me voir : on en parlera de vive voix.</p>
         ${giftHTML()}
         <a class="btn ghost" href="https://reste-vivre.vercel.app" rel="noopener">Calculer ce que vous gagneriez en Suisse</a>
@@ -533,7 +536,7 @@ function render(){
         <p class="help" style="margin-bottom:18px">${appelDecouverte() ? "Appel découverte d'une heure, en visio avec Théo de mon équipe, pour vous présenter l'accompagnement Swiss Propulsion et voir ensemble s'il correspond à votre projet en Suisse." : "Consultation personnalisée de 45 minutes en visio, 50 € : analyse de votre dossier, de votre canton cible et de vos chances réelles. Les 50 € sont déduits si vous démarrez l'accompagnement dans les 15 jours."}</p>
         <div class="cal-wrap"><div id="cal-embed"><div class="cal-loading">Chargement des créneaux…</div></div></div>
         <button class="lien-mini" data-rappel>Aucun créneau ne me convient, rappelez-moi</button>
-        ${seg==='tiede' ? (appelDecouverte() ? `<button class="lien-mini" data-payant>Je préfère une consultation personnalisée de 45 min (50 €)</button>` : `<button class="lien-mini" data-decouverte>Revenir à l'appel découverte Swiss Propulsion</button>`) : ''}
+        ${seg==='tiede' && !petitProfil() ? (appelDecouverte() ? `<button class="lien-mini" data-payant>Je préfère une consultation personnalisée de 45 min (50 €)</button>` : `<button class="lien-mini" data-decouverte>Revenir à l'appel découverte Swiss Propulsion</button>`) : ''}
         <p class="help" style="text-align:center;margin-top:14px">Votre cadeau : <a href="/guide-7-erreurs.pdf" target="_blank" rel="noopener" data-gift style="color:var(--gold-hi)">le guide des 7 erreurs (PDF)</a></p>
       </div>`;
     } else {
