@@ -15,6 +15,7 @@ export const COLONNES = [
   ['preq', 'Appel pré-qualif booké'],
   ['r2', 'R2 (rendez-vous 2)'],
   ['closing', 'Appel closing booké'],
+  ['followup', 'Follow-up (après closing)'],
   ['no_show', 'No show'],
   ['relance', 'Relance'],
   ['non_qualifie', 'Non qualifiés'],
