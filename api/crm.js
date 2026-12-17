@@ -25,7 +25,7 @@ export const COLONNES = [
 const COLS = new Set(COLONNES.map(c => c[0]));
 const EOD_NOMBRES = ['prevus', 'faits', 'no_show', 'closes', 'ca', 'relances', 'r2'];
 const EOD_TEXTES = ['objections', 'notes'];
-const CHAMPS_TEXTE = ['notes', 'd_msg', 'd_r1', 'd_r2', 'd_fin', 'd_next', 'tel', 'nom', 'montant', 'vendable'];
+const CHAMPS_TEXTE = ['notes', 'd_msg', 'd_r1', 'd_r2', 'd_fin', 'd_next', 'tel', 'nom', 'montant', 'vendable', 'rdv_le', 'rdv_quoi'];
 
 function safeEqual(a, b) {
   const ha = crypto.createHash('sha256').update(String(a)).digest();
@@ -277,7 +277,7 @@ export default async function handler(req, res) {
       const v = String(b[c]).slice(0, c === 'notes' ? 5000 : 120);
       if (c.startsWith('d_') && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) continue;
       set.push(c, v);
-      if (c !== 'notes' && v !== (cur[c] || '')) hist.unshift({ t: Date.now(), a: ({ d_msg: 'Premier message', d_r1: 'Relance (J+5)', d_r2: 'Relance 2', d_fin: 'Message final', d_next: 'Prochaine relance', tel: 'Téléphone', nom: 'Nom', montant: 'Montant', vendable: 'Vendable' })[c] + ' : ' + (v || 'effacé'), par: qui.nom });
+      if (c !== 'notes' && v !== (cur[c] || '')) hist.unshift({ t: Date.now(), a: ({ d_msg: 'Premier message', d_r1: 'Relance (J+5)', d_r2: 'Relance 2', d_fin: 'Message final', d_next: 'Prochaine relance', tel: 'Téléphone', nom: 'Nom', montant: 'Montant', vendable: 'Vendable', rdv_le: 'Prochain rendez-vous', rdv_quoi: 'Type de rendez-vous' })[c] + ' : ' + (v || 'effacé'), par: qui.nom });
     }
     set.push('hist', JSON.stringify(hist.slice(0, 60)));
     cmds.push(['HSET', k, ...set]);
@@ -357,7 +357,7 @@ button{cursor:pointer}button.p{background:#F26C0D;border-color:#F26C0D;color:#ff
 .col{flex:0 0 270px;background:#141417;border:1px solid #222;border-radius:12px;display:flex;flex-direction:column;max-height:calc(100vh - 100px)}
 .col h2{font-size:13px;margin:0;padding:10px 12px;display:flex;justify-content:space-between;border-bottom:1px solid #222;text-transform:uppercase;letter-spacing:.03em;color:#BBB}
 .col .l{padding:8px;overflow-y:auto;flex:1;min-height:60px}.col.drop{outline:2px dashed #F26C0D}
-.card{background:#1C1C20;border:1px solid #2A2A2E;border-radius:10px;padding:9px 10px;margin-bottom:8px;cursor:pointer}
+.ag{max-width:820px;margin:0 auto}.ag h3{margin:18px 0 8px;font-size:15px;color:#F26C0D}.ag .ln{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#1C1C20;border:1px solid #2A2A2E;border-radius:10px;padding:9px 12px;margin-bottom:6px;cursor:pointer}.ag .h{font-weight:700;min-width:48px}.ag .vide{color:#888}.card{background:#1C1C20;border:1px solid #2A2A2E;border-radius:10px;padding:9px 10px;margin-bottom:8px;cursor:pointer}
 .card:hover{border-color:#F26C0D}.card .n{font-weight:600}.card .m{color:#9A9AA2;font-size:12px;margin-top:3px}
 .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;margin:4px 4px 0 0;background:#26262B;color:#CCC}
 .tag.t-ok{background:#123524;color:#4ADE80}.tag.t-non{background:#3A1717;color:#F87171}
@@ -398,7 +398,7 @@ td:first-child{width:45%}
 <input id="q" placeholder="Rechercher un nom, un e-mail..." style="min-width:220px">
 <select id="sys" title="Ancien ou nouveau questionnaire"><option value="tous">Tous les leads</option><option value="nouveau">Nouveau système (depuis le 17/12)</option><option value="ancien">Ancien système (chaud / tiède / froid)</option></select>
 <span id="rel"></span><span style="flex:1"></span>
-<button id="eod">EOD</button><button id="exp" style="display:none">Exporter les données</button><button id="acc" style="display:none">Accès closer</button><button id="aj">+ Ajouter un prospect</button><button id="rf">Actualiser</button></header>
+<button id="ag">📅 Prochains rendez-vous</button><button id="eod">EOD</button><button id="exp" style="display:none">Exporter les données</button><button id="acc" style="display:none">Accès closer</button><button id="aj">+ Ajouter un prospect</button><button id="rf">Actualiser</button></header>
 <div class="tabs" id="tabs"></div><div class="board" id="b"><p class="vide">Chargement...</p></div>
 <div class="fond" id="f"><div class="fiche" id="fi"></div></div>
 <script nonce="${nonce}">
@@ -446,7 +446,26 @@ function noterWA(p,n){const d={wa:1};if(n===undefined){const e=etape(p);n=e&&e.l
  maj(p.email,d).then(()=>{if(!cur)charger()})}
 async function maj(email,d){const r=await fetch('/api/crm${Q}',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,...d})});if(!r.ok)alert('Enregistrement impossible.');return r.ok}
 const MOB=window.matchMedia('(max-width:700px)');let ONGLET='a_traiter';MOB.addEventListener('change',()=>dessiner());
-function dessiner(){const q=$('#q').value.trim().toLowerCase();const b=$('#b');b.textContent='';
+let VUE_AG=false;
+const jourP=t=>new Date(t).toLocaleDateString('en-CA',{timeZone:'Europe/Paris'});
+const heureP=t=>new Date(t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'});
+const LIB_RDV={decouverte:'Appel découverte',closing:'Closing',r2:'R2 (rendez-vous 2)',consult50:'Consultation 50 €',rappel:'Rappel',autre:'Rendez-vous'};
+function rdvsDe(p){const o=[];if(p.rdv_le)o.push({t:p.rdv_le,quoi:LIB_RDV[p.rdv_quoi]||'Rendez-vous',src:'CRM'});
+ if(p.rdv&&p.rdv.debut&&!(p.rdv_le&&Math.abs(Date.parse(p.rdv_le)-Date.parse(p.rdv.debut))<36e5))o.push({t:p.rdv.debut,quoi:p.rdv.type==='payant'?'Consultation 50 €':'Appel découverte',src:'Calendly'});return o}
+function dessinerAgenda(){const b=$('#b');b.textContent='';$('#tabs').textContent='';const q=$('#q').value.trim().toLowerCase();
+ const ajd=jourP(Date.now()),dem=jourP(Date.now()+864e5),lim=Date.now()-7*864e5;
+ const L=[];for(const p of P){if(q&&!(JSON.stringify(p.attr||{})+p.email+(p.nom||'')).toLowerCase().includes(q))continue;if(!okSys(p))continue;for(const r of rdvsDe(p))L.push({...r,p})}
+ L.sort((a,b)=>a.t.localeCompare(b.t));
+ const futurs=L.filter(x=>jourP(x.t)>=ajd),passes=L.filter(x=>jourP(x.t)<ajd&&Date.parse(x.t)>=lim&&['closing','r2','preq','consult50'].includes(x.p.col));
+ const w=el('div',{class:'ag'});
+ const ligne=x=>{const a=x.p.attr||{};const n=[a.PRENOM,a.NOM||x.p.nom].filter(Boolean).join(' ')||x.p.email;const d=el('div',{class:'ln'},el('span',{class:'h'},heureP(x.t)),el('b',{},n),el('span',{class:'tag'},x.quoi),tagSeg(x.p),el('span',{class:'m'},a.TELEPHONE||x.p.tel||''),el('span',{class:'m'},'('+(Object.fromEntries(COLS)[x.p.col]||'')+')'));d.addEventListener('click',()=>ouvrir(x.p));return d};
+ const lib=j=>j===ajd?"Aujourd'hui":j===dem?'Demain':(()=>{const t=new Date(j+'T12:00:00Z').toLocaleDateString('fr-FR',{weekday:'long',day:'2-digit',month:'2-digit'});return t.charAt(0).toUpperCase()+t.slice(1)})();
+ w.append(el('p',{class:'m'},'Heures de Paris. Rendez-vous Calendly + rendez-vous notés à la main dans les fiches (champ « Prochain rendez-vous »).'));
+ if(!futurs.length)w.append(el('p',{class:'vide'},'Aucun rendez-vous à venir.'));
+ let j0='';for(const x of futurs){const j=jourP(x.t);if(j!==j0){w.append(el('h3',{},lib(j)+' ('+futurs.filter(y=>jourP(y.t)===j).length+')'));j0=j}w.append(ligne(x))}
+ if(passes.length){w.append(el('h3',{style:'color:#FB923C'},'Rendez-vous passés à mettre à jour ('+passes.length+')'));w.append(el('p',{class:'m'},'La fiche est encore en colonne de rendez-vous : déplacer selon le résultat (closé, R2, perdu, no show…).'));for(const x of passes)w.append(ligne(x))}
+ b.append(w)}
+function dessiner(){if(VUE_AG){dessinerAgenda();return}const q=$('#q').value.trim().toLowerCase();const b=$('#b');b.textContent='';
  const tb=$('#tabs');tb.textContent='';
  if(MOB.matches){if(!COLS.some(c=>c[0]===ONGLET)&&COLS[0])ONGLET=COLS[0][0];
   for(const[id,nom]of COLS){const n=P.filter(p=>p.col===id&&(!q||(nomDe(p)+' '+p.email).toLowerCase().includes(q))&&(!filtreRel||aRelancer(p))&&okSys(p)).length;
@@ -488,17 +507,17 @@ function ouvrir(p){cur=p;const a=p.attr,fi=$('#fi');fi.textContent='';
      (()=>{const v=el('div',{class:'wav'});for(const[n,l]of [[0,'Premier message'],[1,'Relance (J+5)']]){const bt=el('button',{class:n===N?'on':'',onclick:()=>{N=n;t.value=msgWA(p,QUI,N);lk.href=lienWA(p,t.value);v.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===bt))}},l);v.append(bt)}return v})(),
      e0?el('div',{class:'m',style:'margin-top:6px'},e0.lib+(e0.le<=aujourd()?" à envoyer aujourd'hui":' prévue le '+fd(e0.le))):null,t,lk)})():el('div',{class:'m',style:'margin-top:10px'},'Pas de numéro de téléphone pour WhatsApp.'),
   el('div',{class:'g'},el('label',{class:'w'},'Colonne',sel),champ('Premier message','d_msg','date',p.d_msg),champ('Relance (J+5)','d_r1','date',p.d_r1),champ('Prochaine relance (alerte)','d_next','date',p.d_next),
-   p.brevo?null:champ('Nom','nom','text',p.nom),p.brevo?null:champ('Téléphone','tel','text',p.tel),(()=>{const v=el('select',{});for(const[k,l]of [['','Pas encore noté'],['oui','Oui'],['non','Non']]){const o=el('option',{value:k},l);if(k===(p.vendable||''))o.selected=true;v.append(o)}v.dataset.k='vendable';return el('label',{},'Vendable (après l’appel)',v)})(),champ('Montant closé (€)','montant','text',p.montant),champ('Notes','notes','textarea',p.notes,true)),
+   p.brevo?null:champ('Nom','nom','text',p.nom),p.brevo?null:champ('Téléphone','tel','text',p.tel),(()=>{const v=el('select',{});for(const[k,l]of [['','Pas encore noté'],['oui','Oui'],['non','Non']]){const o=el('option',{value:k},l);if(k===(p.vendable||''))o.selected=true;v.append(o)}v.dataset.k='vendable';return el('label',{},'Vendable (après l’appel)',v)})(),(()=>{const i=el('input',{type:'datetime-local'});if(p.rdv_le){const d=new Date(p.rdv_le);i.value=new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,16)}i.dataset.k='rdv_le';return el('label',{},'Prochain rendez-vous (votre heure locale)',i)})(),(()=>{const v=el('select',{});for(const[k,l]of [['','Type…'],['decouverte','Appel découverte'],['closing','Closing'],['r2','R2 (rendez-vous 2)'],['consult50','Consultation 50 €'],['rappel','Rappel'],['autre','Autre']]){const o=el('option',{value:k},l);if(k===(p.rdv_quoi||''))o.selected=true;v.append(o)}v.dataset.k='rdv_quoi';return el('label',{},'Type de rendez-vous',v)})(),champ('Montant closé (€)','montant','text',p.montant),champ('Notes','notes','textarea',p.notes,true)),
   Object.keys(a).length||p.rep?el('div',{},el('div',{class:'m',style:'margin-top:14px'},'Réponses au questionnaire'),tb):'',
   (p.hist||[]).length?el('div',{class:'h'},...p.hist.map(h=>el('div',{},new Date(h.t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+h.a+(h.par?' ('+h.par+')':'')))):'',
   el('div',{class:'act'},el('button',{onclick:fermer},'Fermer'),el('button',{class:'p',onclick:enregistrer},'Enregistrer')));
  $('#f').style.display='flex'}
 function fermer(){$('#f').style.display='none';cur=null}
-async function enregistrer(){if(!cur)return;const d={};for(const i of $('#fi').querySelectorAll('[data-k]'))d[i.dataset.k]=i.value;
+async function enregistrer(){if(!cur)return;const d={};for(const i of $('#fi').querySelectorAll('[data-k]'))d[i.dataset.k]=i.dataset.k==='rdv_le'&&i.value?new Date(i.value).toISOString():i.value;
  if(await maj(cur.email,d)){Object.assign(cur,d);fermer();charger()}}
 $('#f').addEventListener('click',e=>{if(e.target.id==='f')fermer()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')fermer()});
-$('#q').addEventListener('input',dessiner);$('#sys').addEventListener('change',dessiner);$('#rf').addEventListener('click',charger);
+$('#q').addEventListener('input',dessiner);$('#sys').addEventListener('change',dessiner);$('#ag').addEventListener('click',()=>{VUE_AG=!VUE_AG;$('#ag').textContent=VUE_AG?'← Retour au tableau':'📅 Prochains rendez-vous';dessiner()});$('#rf').addEventListener('click',charger);
 $('#aj').addEventListener('click',async()=>{const email=(prompt('E-mail du prospect :')||'').trim().toLowerCase();if(!email)return;const nom=prompt('Nom du prospect :')||'';const source=prompt('Source (LinkedIn, message, recommandation...) :','LinkedIn')||'Ajout manuel';if(await maj(email,{ajout:1,nom,source,col:'a_traiter'}))charger()});
 $('#acc').addEventListener('click',()=>{const fi=$('#fi');fi.textContent='';cur=null;const zone=el('div',{class:'m',style:'margin-top:12px'});
  fi.append(el('h3',{},'Accès closer'),el('div',{class:'m'},CLOSER?'Accès actif pour l’identifiant : '+CLOSER:'Aucun closer n’a encore d’accès.'),
