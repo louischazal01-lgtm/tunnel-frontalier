@@ -31,15 +31,15 @@ export default async function handler(req, res) {
 
   // Codes du funnel -> libellés lisibles dans Brevo
   const LABELS = {
-    motivation: { postule_sans_retour: "A postulé en Suisse, sans retour", je_commence: "Commence tout juste", comprendre_systeme: "Veut comprendre le système", curiosite: "Découvre par curiosité" },
-    situation: { en_poste: "En poste en France", fin_contrat: "Fin de contrat / préavis", recherche_court: "En recherche < 6 mois", recherche_long: "En recherche > 6 mois", en_recherche: "En recherche d'emploi", deja_en_suisse: "Déjà en Suisse — changement de poste/canton" },
+    motivation: { entretien: "A passé un entretien en Suisse", postule_sans_retour: "A postulé en Suisse", cv_adapte: "A adapté son CV au format suisse", renseigne: "S'est renseigné sur la Suisse", rien: "Rien de concret encore", je_commence: "Commence tout juste", comprendre_systeme: "Veut comprendre le système", curiosite: "Découvre par curiosité" },
+    situation: { en_poste: "En poste en France", fin_contrat: "Fin de contrat / préavis", recherche_court: "En recherche < 6 mois", recherche_long: "En recherche > 6 mois", en_recherche: "Sans emploi", deja_en_suisse: "Travaille déjà en Suisse" },
     distance: { moins_1h: "Moins d'1 heure", '1_2h': "Entre 1 et 2 heures", loin_pret: "Plus loin, prêt à déménager", loin_fixe: "Plus loin, ne déménage pas" },
     echeance: { moins_3m: "Moins de 3 mois", '3_6m': "3 à 6 mois", '6_12m': "6 à 12 mois", pas_date: "Ne sait pas encore", demarrer: "Veut voir l'accompagnement pour démarrer", infos_marche: "Veut des infos sur le marché", mise_en_relation: "Veut une mise en relation" },
     rdv: { rdv_now: "Consultation payante 50 €", rdv_decouverte: "Appel découverte", rdv_later: "Plus tard, découvrir d'abord", voir_offre: "Page de l'accompagnement", rappel: "Rappel demandé (aucun créneau)" },
     source: { post_li: "Post LinkedIn", newsletter: "Newsletter", dm: "Message direct", facebook: "Groupe Facebook", bouche_oreille: "Bouche-à-oreille", recherche: "Recherche (Google/ChatGPT)", autre: "Autre" },
     segment: { chaud: "Chaud", tiede: "Tiède", date: "A une échéance", froid: "Froid" },
-    poste: { cadre: "Cadre ou manager", specialiste: "Spécialiste expérimenté", employe: "Employé ou technicien", junior: "Jeune diplômé ou moins de 3 ans" },
-    recherche: { accompagnement: "Être accompagné", avis: "Un avis d'expert", infos: "Des informations" }
+    poste: { cadre: "Cadre avec équipe", specialiste: "Cadre sans équipe", employe: "Non-cadre", junior: "Moins de 2 ans d'expérience" },
+    recherche: { accompagnement: "Accompagnement payant", seance: "Séance unique avec un expert", avis: "Un avis d'expert", infos: "Des informations", mise_en_relation: "Contacts avec des recruteurs" }
   };
   const lbl = (f, v) => (v && LABELS[f] && LABELS[f][v]) || v;
   // Profils chauds : « réserver » = appel découverte avec le closer, pas la consultation payante
@@ -76,7 +76,7 @@ export default async function handler(req, res) {
   // Réponses complètes + parcours relié (affichés dans /api/suivi, fiche de la personne)
   if (redisConfig()) {
     try {
-      const champs = ['motivation', 'poste', 'situation', 'distance', 'echeance', 'recherche', 'rdv', 'source', 'segment', 'stage', 'nom', 'prenom', 'nom_famille', 'tel', 'news', 'contact', 'c_appel', 'c_msg', 'c_date', 'c_version'];
+      const champs = ['motivation', 'poste', 'situation', 'distance', 'echeance', 'recherche', 'rdv', 'source', 'segment', 'priorite', 'froid_raison', 'stage', 'nom', 'prenom', 'nom_famille', 'tel', 'news', 'contact', 'c_appel', 'c_msg', 'c_date', 'c_version'];
       const rep = {}; for (const c of champs) if (d[c] !== undefined && d[c] !== '') rep[c] = String(d[c]).slice(0, 200);
       const sid = String(d.sid || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40);
       const k = 'lead:' + email;
@@ -115,7 +115,7 @@ export default async function handler(req, res) {
   // Brevo répond : on renvoie quelques envois restés en attente pendant une panne
   if (ok) { try { await rejouerBrevo(15); } catch {} }
   // Alerte Telegram (une seule fois) dès qu'un chaud ou un tiède a laissé son numéro
-  if (attributes.TELEPHONE && process.env.TELEGRAM_BOT_TOKEN) { try { await alerteProspect(email, attributes); } catch {} }
+  if (attributes.TELEPHONE && process.env.TELEGRAM_BOT_TOKEN) { try { await alerteProspect(email, { ...attributes, PRIORITE: d.priorite || '', BESOIN: lbl('recherche', d.recherche) }); } catch {} }
   // Alerte dédiée quand le prospect demande à être rappelé (lien sous l'agenda)
   if (d.stage === 'rappel' && process.env.TELEGRAM_BOT_TOKEN) { try { await alerteRappel(email, attributes); } catch {} }
   // On ne renvoie jamais de détail interne (statut/erreur Brevo) au client

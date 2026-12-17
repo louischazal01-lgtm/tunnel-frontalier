@@ -191,61 +191,55 @@ const STEPS = [
   { id:'intro', ph:-1, kind:'intro' },
 
   { id:'motivation', ph:0, kind:'choice', req:true,
-    q:"Où en est votre projet Suisse ?",
-    help:"Une réponse, celle qui vous ressemble le plus.",
+    q:"Qu'avez-vous déjà fait pour votre projet Suisse ?",
+    help:"Choisissez l'étape la plus avancée.",
     opts:[
-      ['postule_sans_retour',"J'ai postulé, sans réponse","Vous n'êtes pas seul dans ce cas. Et ça se corrige."],
-      ['je_commence',"Je m'y mets","Bon moment pour partir sur de bonnes bases."],
-      ['comprendre_systeme',"Je me renseigne"],
-      ['curiosite',"J'y pense, sans plus"]
+      ['entretien',"J'ai passé au moins un entretien avec un employeur suisse"],
+      ['postule_sans_retour',"J'ai postulé à des offres en Suisse","Vous n'êtes pas seul dans ce cas. Et ça se corrige."],
+      ['cv_adapte',"J'ai adapté mon CV au format suisse"],
+      ['renseigne',"Je me suis renseigné (salaires, permis G, impôts)"],
+      ['rien',"Rien de concret pour l'instant"]
     ]},
 
   { id:'poste', ph:1, kind:'choice', req:true,
-    q:"Quel poste occupez-vous aujourd'hui ?",
+    q:"Quel est votre statut aujourd'hui ?",
     help:"Pour savoir quel type d'offre viser.",
     opts:[
-      ['cadre',"Cadre ou manager","Bonne nouvelle : c'est exactement le profil que j'accompagne."],
-      ['specialiste',"Expert dans mon métier","Bonne nouvelle : c'est exactement le profil que j'accompagne."],
-      ['employe',"Employé ou technicien"],
-      ['junior',"Je débute"]
+      ['cadre',"Cadre, avec une équipe à manager","Bonne nouvelle : c'est exactement le profil que j'accompagne."],
+      ['specialiste',"Cadre, sans équipe (expert, ingénieur, chef de projet)","Bonne nouvelle : c'est exactement le profil que j'accompagne."],
+      ['employe',"Non-cadre (employé, technicien, agent de maîtrise)"],
+      ['junior',"Moins de 2 ans d'expérience (jeune diplômé, alternance)"]
+    ]},
+
+  // (17/12) Q5 et Q6 fusionnées : chaque réponse mène à une offre réelle ; ordre des réponses tiré au hasard
+  { id:'recherche', ph:1, kind:'choice', req:true, melange:true,
+    q:"Pour avancer, qu'est-ce qui vous serait le plus utile maintenant ?",
+    help:"Soyez honnête : chaque réponse vous donne quelque chose de concret.",
+    opts:[
+      ['accompagnement',"Un accompagnement individuel payant sur plusieurs semaines, jusqu'à la signature"],
+      ['seance',"Une séance unique avec un expert pour faire le point sur mon CV et ma stratégie"],
+      ['infos',"Des informations fiables : salaires, permis G, impôts, assurance maladie"],
+      ['mise_en_relation',"Des contacts directs avec des recruteurs suisses"]
     ]},
 
   { id:'situation', ph:1, kind:'choice', req:true,
-    q:"Et en ce moment, vous êtes…",
+    q:"Votre situation actuelle ?",
     help:"Ça change la façon de chercher.",
     opts:[
-      ['en_poste',"En poste, je veux changer"],
-      ['fin_contrat',"En fin de contrat"],
-      ['en_recherche',"En recherche d'emploi"],
-      ['deja_en_suisse',"Déjà en Suisse, je veux évoluer"]
+      ['en_poste',"En poste en France"],
+      ['fin_contrat',"En fin de contrat ou en préavis"],
+      ['en_recherche',"Sans emploi"],
+      ['deja_en_suisse',"Je travaille déjà en Suisse"]
     ]},
 
   { id:'distance', ph:1, kind:'choice', req:true,
-    q:"Combien de temps entre chez vous et la frontière ?",
-    help:"Le trajet quotidien compte beaucoup, sur la durée.",
+    q:"Combien de temps en voiture entre chez vous et la frontière ?",
+    help:"Dernière question. Le trajet quotidien compte beaucoup, sur la durée.",
     opts:[
       ['moins_1h',"Moins d'1 heure","Moins d'une heure : un trajet quotidien qui reste confortable."],
       ['1_2h',"1 à 2 heures"],
       ['loin_pret',"Plus, mais je peux bouger"],
       ['loin_fixe',"Plus, et je reste"]
-    ]},
-
-  { id:'echeance', ph:1, kind:'choice', req:true,
-    q:"Qu'attendez-vous de nous en priorité ?",
-    help:"Soyez honnête, il n'y a pas de mauvaise réponse.",
-    opts:[
-      ['demarrer',"Voir si l'accompagnement me correspond, pour me lancer"],
-      ['infos_marche',"Des infos sur le marché suisse"],
-      ['mise_en_relation',"Être mis en relation avec des employeurs"]
-    ]},
-
-  { id:'recherche', ph:1, kind:'choice', req:true,
-    q:"De quoi avez-vous le plus besoin ?",
-    help:"Dernière question sur votre projet.",
-    opts:[
-      ['accompagnement',"Quelqu'un à mes côtés jusqu'aux entretiens"],
-      ['avis',"Un regard d'expert sur mon dossier"],
-      ['infos',"Juste des infos pour l'instant"]
     ]},
 
   { id:'email', ph:2, kind:'email', req:true,
@@ -277,7 +271,7 @@ const STEPS = [
 
 const PROFILS = {
   chaud: { nom:"Prêt à décoller", texte:"Votre profil, votre projet et votre besoin collent avec l'accompagnement. Ce qui vous manque, ce sont les codes suisses et quelqu'un pour avancer avec vous." },
-  tiede: { nom:"En préparation", texte:"Votre projet est réel, mais quelques points restent à clarifier avant de vous lancer. Un premier regard sur votre dossier vous fera gagner du temps." },
+  tiede: { nom:"Un point avec un expert", texte:"Votre projet est réel. Une séance avec un expert vous donnera un plan clair pour votre situation." },
   froid: { nom:"En réflexion", texte:"Votre projet est encore en train de mûrir. Le bon moment pour vous informer, sans pression." }
 };
 function giftHTML(){
@@ -285,6 +279,12 @@ function giftHTML(){
     <div class="gift-t">Les 7 erreurs qui font refuser les candidatures françaises en Suisse</div>
     <p class="gift-p">Le guide que je donne à tous ceux qui démarrent. 5 minutes de lecture, à vérifier avec votre CV sous les yeux.</p>
     <a class="btn gift-btn" href="/guide-7-erreurs.pdf" target="_blank" rel="noopener" data-gift>Télécharger le guide (PDF)</a></div>`;
+}
+const ORDRE={};
+function ordreOpts(S){
+  if(!S.melange) return S.opts;
+  if(!ORDRE[S.id]){ const o=S.opts.slice(); for(let k=o.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[o[k],o[j]]=[o[j],o[k]];} ORDRE[S.id]=o; }
+  return ORDRE[S.id];
 }
 function petitProfil(){ return D.poste==='junior' || D.poste==='employe'; }
 function profilHTML(){
@@ -319,15 +319,25 @@ function lireTel(){
   return {tel:'+'+ind+' '+brut.replace(/^0+/,''),n:ch.replace(/^0+/,'').length};
 }
 
+// (17/12) Trois parcours (audit du questionnaire) : « chaud » = agenda de Théo, « tiede » = consultation à 50 €, « froid » = guide et e-mails.
+// Les noms chaud/tiède/froid sont gardés pour Brevo, le CRM et les automatisations.
+function raisonFroid(){
+  if(D.recherche==='infos') return 'besoin_infos';
+  if(D.recherche==='mise_en_relation') return 'besoin_relation';
+  if(D.motivation==='rien') return 'rien_fait';
+  return '';
+}
 function segment(){
-  // Froid : se renseigne, pas de date, veut seulement des infos, ou déjà en Suisse -> ressources par e-mail, pas d'appel
-  // (16/12) « Qu'attendez-vous de nous ? » : venir pour des infos ou une mise en relation = froid (les appels perdus venaient de là)
-  if(D.recherche==='infos' || D.echeance==='pas_date' || D.echeance==='infos_marche' || D.echeance==='mise_en_relation' || D.motivation==='curiosite' || D.situation==='deja_en_suisse') return 'froid';
-  // Chaud : profil expérimenté, départ dans les 3 mois, veut être accompagné, distance tenable -> appel découverte avec le closer
-  const experimente = D.poste==='cadre' || D.poste==='specialiste';
-  if(experimente && (D.echeance==='demarrer' || D.echeance==='moins_3m') && D.recherche==='accompagnement' && D.distance!=='loin_fixe') return 'chaud';
-  // Tiède : tout le reste -> appel diagnostic à 50 CHF
-  return 'tiede';
+  if(raisonFroid()) return 'froid';
+  const cadre = D.poste==='cadre' || D.poste==='specialiste';
+  if(D.recherche==='seance') return 'tiede';
+  if(D.recherche==='accompagnement' && (!cadre || D.situation==='deja_en_suisse' || D.distance==='loin_fixe')) return 'tiede';
+  return 'chaud';
+}
+// Priorité de rappel pour l'équipe (parcours Théo) : 1 = rappel en moins de 5 min, 2 = rappel le jour même
+function priorite(){
+  if(segment()!=='chaud') return '';
+  return (D.motivation==='entretien' || D.motivation==='postule_sans_retour' || D.situation==='fin_contrat' || D.situation==='en_recherche') ? '1' : '2';
 }
 // Prénom affiché : enlève les civilités, gère « de Lacropte AURÉLIA » et « DUPONT Jean » (même logique que côté serveur)
 function prenomDe(brut){const x=prenomBrut(brut);return x===x.toUpperCase()?x.toLowerCase().replace(/(^|-)(.)/g,(m,a,c)=>a+c.toUpperCase()):x}
@@ -353,7 +363,7 @@ function push(stage){
   if(!D.email) return;
   try{
     let sid=''; try{ sid=sessionStorage.getItem('sp_sid')||''; }catch(e){}
-    const body = JSON.stringify({...D, stage, segment:segment(), sid});
+    const body = JSON.stringify({...D, stage, segment:segment(), priorite:priorite(), froid_raison:raisonFroid(), sid});
     if(navigator.sendBeacon){
       navigator.sendBeacon(ENDPOINT, new Blob([body],{type:'application/json'}));
     } else {
@@ -407,7 +417,7 @@ function render(){
         <div class="sub">${BRAND.sub}</div>
       </div>
       <h1 style="text-align:center">Votre prochain poste est peut-être à 30 minutes de chez vous.</h1>
-      <p class="hero-sub">6 questions pour savoir où vous en êtes, et ce qui vous sépare d'un poste en Suisse.</p>
+      <p class="hero-sub">5 questions pour savoir où vous en êtes, et ce qui vous sépare d'un poste en Suisse.</p>
       <p class="hero-proof">Plus de <b>120 000 membres</b> dans notre groupe Facebook « Emplois à Genève », et un accompagnement individuel où chaque dossier est traité en direct.<br>2 minutes. Sans engagement. Résultat immédiat.</p>
       <p class="hero-sub" style="margin:-6px 0 22px;font-size:14.5px">Vu dans le magazine <b style="color:var(--text)">PME</b>, novembre 2026</p>
       <button class="btn" data-next>Faire le test</button>
@@ -420,8 +430,8 @@ function render(){
       // Plus d'écran de choix : chauds et tièdes arrivent directement sur l'agenda de l'appel découverte
       const seg=segment();
       if(seg==='froid'){ i=STEPS.findIndex(s=>s.id==='source'); render(); return; }
-      // (16/12) Jeune diplômé, employé ou technicien : consultation 50 € plutôt que l'appel découverte avec le closer
-      D.rdv = seg==='chaud' || petitProfil() ? 'rdv_now' : 'rdv_decouverte';
+      // (17/12) chaud -> agenda de Théo (appel découverte) ; tiède -> agenda de la consultation à 50 €
+      D.rdv = 'rdv_now';
       SP('rep','rdv',D.rdv,0);
       push('rdv');
       if(!CLOSER_CAL && String(D.tel||'').replace(/\D/g,'').length<8){ i=STEPS.findIndex(s=>s.id==='tel_rdv'); render(); return; }
@@ -436,7 +446,7 @@ function render(){
       <p class="help">${esc(S.help)}</p>
       ${price}
       <div class="opts" role="radiogroup" aria-label="${esc(S.q)}">
-        ${S.opts.map(([v,l,,d])=>`<button class="opt${multi?' multiline':''}${v==='rdv_later'?' mini':''}" role="radio" aria-checked="${D[S.id]===v}" data-v="${v}"><span class="ring"></span><span>${esc(l)}${d?`<span class="optd">${esc(d)}</span>`:''}</span></button>`).join('')}
+        ${ordreOpts(S).map(([v,l,,d])=>`<button class="opt${multi?' multiline':''}${v==='rdv_later'?' mini':''}" role="radio" aria-checked="${D[S.id]===v}" data-v="${v}"><span class="ring"></span><span>${esc(l)}${d?`<span class="optd">${esc(d)}</span>`:''}</span></button>`).join('')}
       </div>
       ${S.optional?`<button class="btn ghost" data-next>Passer</button>`:''}
     </div>`;
@@ -524,10 +534,11 @@ function render(){
         <div class="mark" style="padding:30px 0 34px"><div class="name">${BRAND.name}</div><div class="sub">${BRAND.sub}</div></div>
         <h1 style="text-align:center">Merci${first?', '+esc(first):''}.</h1>
         ${profilHTML()}
-        ${D.echeance==='mise_en_relation' ? `<p class="lede" style="text-align:center">Je ne suis pas un cabinet de recrutement : je ne présente pas de candidats aux employeurs. J'accompagne les cadres dans leur projet, de la stratégie jusqu'aux entretiens.</p>` : ''}
+        ${D.recherche==='mise_en_relation' ? `<p class="lede" style="text-align:center">Je ne suis pas un cabinet de recrutement : je ne présente pas de candidats aux employeurs. J'accompagne les cadres dans leur projet, de la stratégie jusqu'aux entretiens.</p>` : ''}
         <p class="lede" style="text-align:center">Quand votre projet se précisera, revenez me voir : on en parlera de vive voix.</p>
         ${giftHTML()}
         <a class="btn ghost" href="https://reste-vivre.vercel.app" rel="noopener">Calculer ce que vous gagneriez en Suisse</a>
+        <p class="help" style="text-align:center;margin-top:14px">Vous voulez quand même en parler ? <a href="${CLOSER_CAL}" target="_blank" rel="noopener" data-porte style="color:var(--gold-hi)">Réserver un appel découverte</a></p>
       </div>`;
     } else if(D.rdv==='rdv_now' || D.rdv==='rdv_decouverte'){
       html=`<div class="step">
@@ -536,7 +547,6 @@ function render(){
         <p class="help" style="margin-bottom:18px">${appelDecouverte() ? "Appel découverte d'une heure, en visio avec Théo de mon équipe, pour vous présenter l'accompagnement Swiss Propulsion et voir ensemble s'il correspond à votre projet en Suisse." : "Consultation personnalisée de 45 minutes en visio, 50 € : analyse de votre dossier, de votre canton cible et de vos chances réelles. Les 50 € sont déduits si vous démarrez l'accompagnement dans les 15 jours."}</p>
         <div class="cal-wrap"><div id="cal-embed"><div class="cal-loading">Chargement des créneaux…</div></div></div>
         <button class="lien-mini" data-rappel>Aucun créneau ne me convient, rappelez-moi</button>
-        ${seg==='tiede' && !petitProfil() ? (appelDecouverte() ? `<button class="lien-mini" data-payant>Je préfère une consultation personnalisée de 45 min (50 €)</button>` : `<button class="lien-mini" data-decouverte>Revenir à l'appel découverte Swiss Propulsion</button>`) : ''}
         <p class="help" style="text-align:center;margin-top:14px">Votre cadeau : <a href="/guide-7-erreurs.pdf" target="_blank" rel="noopener" data-gift style="color:var(--gold-hi)">le guide des 7 erreurs (PDF)</a></p>
       </div>`;
     } else {
@@ -614,6 +624,7 @@ function bind(S){
   main.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>{i++;render()});
   main.querySelector('[data-restart]')?.addEventListener('click',()=>{Object.keys(D).forEach(k=>delete D[k]);i=0;render()});
   main.querySelector('[data-rappel]')?.addEventListener('click',()=>{track('rappel');SP('clic','rappel_demande');D.rdv='rappel';push('rappel');i=STEPS.findIndex(s=>s.id==='source');render()});
+  main.querySelector('[data-porte]')?.addEventListener('click',()=>SP('clic','froid_porte_ouverte',raisonFroid()));
   main.querySelector('[data-payant]')?.addEventListener('click',()=>{SP('clic','consultation_payante');D.rdv='rdv_now';push('rdv');render()});
   main.querySelector('[data-decouverte]')?.addEventListener('click',()=>{SP('clic','retour_decouverte');D.rdv='rdv_decouverte';push('rdv');render()});
   main.querySelectorAll('[data-gift]').forEach(a=>a.addEventListener('click',()=>{track('guide');SP('clic','guide')}));

@@ -12,12 +12,11 @@ const DEBUT = process.env.SUIVI_DEBUT || '2026-12-04';
 const ETAPES = [
   ['visite', "Arrivent sur le tunnel"],
   ['intro', "Voient l'accueil"],
-  ['motivation', "Q1 · Où en est votre projet"],
-  ['poste', "Q2 · Votre poste"],
-  ['situation', "Q3 · Votre situation"],
-  ['distance', "Q4 · Distance de la frontière"],
-  ['echeance', "Q5 · Ce qu'il attend (avant : quand partir)"],
-  ['recherche', "Q6 · Ce que vous cherchez"],
+  ['motivation', "Q1 · Ce qu'il a déjà fait"],
+  ['poste', "Q2 · Son statut"],
+  ['recherche', "Q3 · Ce qui lui serait le plus utile"],
+  ['situation', "Q4 · Sa situation"],
+  ['distance', "Q5 · Distance de la frontière"],
   ['email', "Donnent leur e-mail"],
   ['identite', "Nom et téléphone"],
   ['rdv', "Voient l'agenda"],
@@ -25,12 +24,12 @@ const ETAPES = [
 ];
 
 const LIB = {
-  motivation: { postule_sans_retour: "A postulé, sans réponse", je_commence: "Commence", comprendre_systeme: "Se renseigne", curiosite: "Y pense, sans plus" },
-  poste: { cadre: "Cadre ou manager", specialiste: "Expert dans son métier", employe: "Employé ou technicien", junior: "Jeune diplômé" },
-  situation: { en_poste: "En poste en France", fin_contrat: "Fin de contrat", en_recherche: "En recherche", deja_en_suisse: "Déjà en Suisse" },
+  motivation: { entretien: "Entretien passé", postule_sans_retour: "A postulé", cv_adapte: "CV adapté", renseigne: "Renseigné", rien: "Rien de concret", je_commence: "Commence", comprendre_systeme: "Se renseigne", curiosite: "Y pense, sans plus" },
+  poste: { cadre: "Cadre avec équipe", specialiste: "Cadre sans équipe", employe: "Non-cadre", junior: "Moins de 2 ans" },
+  situation: { en_poste: "En poste en France", fin_contrat: "Fin de contrat / préavis", en_recherche: "Sans emploi", deja_en_suisse: "Déjà en Suisse" },
   distance: { moins_1h: "Moins d'1 h", '1_2h': "1 à 2 h", loin_pret: "Loin, prêt à déménager", loin_fixe: "Loin, ne déménage pas" },
   echeance: { moins_3m: "Tout de suite", '3_6m': "3 à 6 mois", '6_12m': "6 à 12 mois", pas_date: "Pas de date", demarrer: "Pour démarrer", infos_marche: "Des infos", mise_en_relation: "Mise en relation" },
-  recherche: { accompagnement: "Être accompagné", avis: "Un avis d'expert", infos: "Des infos" },
+  recherche: { accompagnement: "Accompagnement payant", seance: "Séance unique", avis: "Un avis d'expert", infos: "Des infos", mise_en_relation: "Contacts recruteurs" },
   rdv: { rdv_now: "Consultation payante 50 €", rdv_decouverte: "Appel découverte", rdv_later: "Plus tard", voir_offre: "Page de l'accompagnement", rappel: "Rappel demandé" },
   source: { post_li: "Post LinkedIn", newsletter: "Newsletter", dm: "Message privé", facebook: "Groupe Facebook", bouche_oreille: "Bouche-à-oreille", recherche: "Recherche", autre: "Autre" }
 };

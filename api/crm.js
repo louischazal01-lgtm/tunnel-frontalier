@@ -77,12 +77,14 @@ async function contactsBrevo() {
 
 // Questions du tunnel, dans l'ordre, avec les libellés des réponses
 const REP_LIB = {
-  motivation: { q: 'Où en est son projet', v: { postule_sans_retour: 'A postulé en Suisse, sans retour', je_commence: 'Commence tout juste', comprendre_systeme: 'Veut comprendre le système', curiosite: 'Découvre par curiosité' } },
-  poste: { q: 'Son poste', v: { cadre: 'Cadre ou manager', specialiste: 'Spécialiste expérimenté', employe: 'Employé ou technicien', junior: 'Jeune diplômé ou moins de 3 ans' } },
-  situation: { q: 'Sa situation', v: { en_poste: 'En poste en France', fin_contrat: 'Fin de contrat / préavis', en_recherche: "En recherche d'emploi", recherche_court: 'En recherche < 6 mois', recherche_long: 'En recherche > 6 mois', deja_en_suisse: 'Déjà en Suisse' } },
+  motivation: { q: 'Où en est son projet', v: { entretien: 'A passé un entretien en Suisse', postule_sans_retour: 'A postulé en Suisse', cv_adapte: 'A adapté son CV au format suisse', renseigne: "S'est renseigné", rien: 'Rien de concret encore', je_commence: 'Commence tout juste', comprendre_systeme: 'Veut comprendre le système', curiosite: 'Découvre par curiosité' } },
+  poste: { q: 'Son poste', v: { cadre: 'Cadre avec équipe', specialiste: 'Cadre sans équipe (expert)', employe: 'Non-cadre (employé, technicien)', junior: "Moins de 2 ans d'expérience" } },
+  situation: { q: 'Sa situation', v: { en_poste: 'En poste en France', fin_contrat: 'Fin de contrat / préavis', en_recherche: 'Sans emploi', recherche_court: 'En recherche < 6 mois', recherche_long: 'En recherche > 6 mois', deja_en_suisse: 'Travaille déjà en Suisse' } },
   distance: { q: 'Distance de la frontière', v: { moins_1h: "Moins d'1 heure", '1_2h': 'Entre 1 et 2 heures', loin_pret: 'Plus loin, prêt à déménager', loin_fixe: 'Plus loin, ne déménage pas' } },
   echeance: { q: 'Quand partir / ce qu\'il attend', v: { moins_3m: 'Moins de 3 mois', '3_6m': '3 à 6 mois', '6_12m': '6 à 12 mois', pas_date: 'Ne sait pas encore', demarrer: "Veut voir l'accompagnement pour démarrer", infos_marche: 'Veut des infos sur le marché', mise_en_relation: 'Veut une mise en relation' } },
-  recherche: { q: 'De quoi il a le plus besoin', v: { accompagnement: "Quelqu'un à ses côtés jusqu'aux entretiens", avis: "Un regard d'expert sur son dossier", infos: "Juste des infos pour l'instant" } },
+  recherche: { q: 'De quoi il a le plus besoin', v: { accompagnement: 'Accompagnement payant sur plusieurs semaines', seance: 'Séance unique avec un expert (50 €)', mise_en_relation: 'Contacts avec des recruteurs', avis: "Un regard d'expert sur son dossier", infos: "Juste des infos pour l'instant" } },
+  priorite: { q: 'Priorité de rappel', v: { '1': 'Priorité 1 : rappeler en moins de 5 min', '2': 'Priorité 2 : rappeler le jour même' } },
+  froid_raison: { q: 'Pourquoi froid', v: { besoin_infos: 'Veut des informations', besoin_relation: 'Veut des contacts recruteurs', rien_fait: 'Rien de concret encore' } },
   rdv: { q: 'Choix au rendez-vous', v: { rdv_now: 'Consultation payante 50 €', rdv_decouverte: 'Appel découverte', rdv_later: "Plus tard, découvrir d'abord", voir_offre: "Page de l'accompagnement", rappel: 'Rappel demandé (aucun créneau)' } },
   source: { q: 'Comment il nous a connus', v: { post_li: 'Post LinkedIn', newsletter: 'Newsletter', dm: 'Message direct', facebook: 'Groupe Facebook', bouche_oreille: 'Bouche-à-oreille', recherche: 'Recherche (Google/ChatGPT)', autre: 'Autre' } }
 };
