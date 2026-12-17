@@ -466,14 +466,14 @@ function dessiner(){const q=$('#q').value.trim().toLowerCase();const b=$('#b');b
    l.append(k)}
   b.append(c)}}
 let filtreRel=false;
-// (17/12) Nouveau questionnaire en ligne le 17/12/2026 à 14 h 44 (La Réunion) : chaud = agenda de Théo, tiède = consultation 50 €, froid = guide
+// (17/12) Nouveau questionnaire en ligne le 17/12/2026 à 14 h 44 (La Réunion) : chaud = agenda de Théo, tiède = orienté consultation 50 €, affiché « À trancher » (Théo rappelle en priorité 2 et choisit au téléphone : appel découverte ou consultation), froid = guide
 const V3=Date.parse('2026-12-17T10:44:37Z');
 const sys=p=>p.cree&&Date.parse(p.cree)>=V3?'nouveau':'ancien';
 const okSys=p=>{const v=$('#sys').value;return v==='tous'||sys(p)===v};
 function tagSeg(p){const a=p.attr||{},seg=String(a.SEGMENT||'').toLowerCase();if(!seg)return null;const c=seg.startsWith('chaud')?'chaud':seg.startsWith('ti')?'tiede':'froid';
  if(sys(p)==='ancien')return el('span',{class:'tag t-'+c,title:'Ancien système'},a.SEGMENT);
  const pr=String((p.rep||{})['Priorité de rappel']||'');
- return el('span',{class:'tag t-'+c,title:'Nouveau système'},c==='chaud'?'Théo'+(pr.includes('1')?' · priorité 1':pr.includes('2')?' · priorité 2':''):c==='tiede'?'Consultation 50 €':'Froid')}
+ return el('span',{class:'tag t-'+c,title:'Nouveau système'},c==='chaud'?'Chaud'+(pr.includes('1')?' · priorité 1':pr.includes('2')?' · priorité 2':''):c==='tiede'?'À trancher':'Froid')}
 function champ(lab,cle,type,val,large){const i=type==='textarea'?el('textarea',{rows:'5'}):el('input',{type});i.value=val||'';i.dataset.k=cle;return el('label',large?{class:'w'}:{},lab,i)}
 function ouvrir(p){cur=p;const a=p.attr,fi=$('#fi');fi.textContent='';
  const sel=el('select',{});for(const[id,nom]of COLS){const o=el('option',{value:id},nom);if(id===p.col)o.selected=true;sel.append(o)}sel.dataset.k='col';

@@ -171,7 +171,7 @@ export default async function handler(req, res) {
   // Statistiques anonymes : comptées par jour, donc le 17/12 (jour du changement) compte dans les deux systèmes
   if (SYS) { const gard = jours.filter(j => SYS === 'ancien' ? j <= JOUR_V3 : j >= JOUR_V3); jours.length = 0; jours.push(...(gard.length ? gard : [JOUR_V3])); }
   const P = (plage ? `du=${du}&au=${au}` : `j=${nbJours}`) + (SYS ? '&sys=' + SYS : '');
-  const NOMS_V3 = { Chaud: 'Théo', 'Tiède': 'Consultation 50 €', Froid: 'Froid' };
+  const NOMS_V3 = { Chaud: 'Chaud', 'Tiède': 'Tiède', Froid: 'Froid' };
   const libSeg = x => SYS === 'nouveau' ? (NOMS_V3[x] || x) : x;
   const fr = x => x.split('-').reverse().join('/');
   const libPeriode = plage ? (du === au ? 'le ' + fr(du) : 'du ' + fr(du) + ' au ' + fr(au)) : '';
@@ -372,7 +372,7 @@ table.resp td[data-l=""]::before{content:none}
 <p class="sub">Nouveau tunnel et page offre. Visiteurs anonymes, prospects depuis le ${esc(DEBUT.split('-').reverse().join('/'))}.</p>
 <div class="per">${periode}<a href="/lien">Créer un lien de post</a></div>
 <div class="per">${[['', 'Tous'], ['ancien', 'Ancien système (chaud / tiède / froid, avant le 17/12)'], ['nouveau', 'Nouveau système (depuis le 17/12)']].map(([v, l]) => `<a href="?${plage ? `du=${du}&au=${au}` : `j=${nbJours}`}${v ? '&sys=' + v : ''}" class="${SYS === v ? 'on' : ''}">${l}</a>`).join('')}</div>
-${SYS ? `<p class="note">${SYS === 'nouveau' ? 'Nouveau système : chaud = agenda de Théo, tiède = consultation 50 €, froid = guide. ' : 'Ancien système : questionnaire à 6 questions, chaud / tiède / froid. '}Prospects séparés à l'heure près ; les statistiques anonymes sont comptées par jour, donc le 17/12 apparaît dans les deux.</p>` : ''}
+${SYS ? `<p class="note">${SYS === 'nouveau' ? 'Nouveau système : chaud = agenda de Théo, tiède = orienté consultation 50 €, à trancher par Théo au téléphone, froid = guide. ' : 'Ancien système : questionnaire à 6 questions, chaud / tiède / froid. '}Prospects séparés à l'heure près ; les statistiques anonymes sont comptées par jour, donc le 17/12 apparaît dans les deux.</p>` : ''}
 ${triV3}
 ${alerte}
 <div class="k">
@@ -396,7 +396,7 @@ ${graphe ? `<div class="card"><h2>Jour par jour</h2>${graphe}</div>` : ''}
 <div class="card"><h2>Questions posées à l'assistant</h2>${questions}</div>
 ${aVenir}
 <div class="card" id="prospects"><h2>Prospects du nouveau tunnel${plage ? " " + esc(libPeriode) : ""} (${segF === 'rdv' ? affiches.length + ' avec rendez-vous réservé : ' + nDecouverte + ' appel' + (nDecouverte > 1 ? 's' : '') + ' découverte' + ', ' + nPayant + ' payant' + (nPayant > 1 ? 's' : '') + ' sur ' + prospects.length : segF ? affiches.length + ' ' + SEGS[segF].toLowerCase() + (affiches.length > 1 ? 's' : '') + ' sur ' + prospects.length : prospects.length})</h2>
-<div class="k kf" style="margin-bottom:12px">${(SYS === 'nouveau' ? [['chaud', 'Chaud', 'pour Théo'], ['tiede', 'Tiède', 'consultation 50 €'], ['froid', 'Froid', 'froids']] : [['chaud', 'Chaud', 'chauds'], ['tiede', 'Tiède', 'tièdes'], ['froid', 'Froid', 'froids']]).map(([id, v, l]) => `<a href="?${P}${segF === id ? '' : '&seg=' + id}#prospects" class="${segF === id ? 'on' : ''}"><b>${segCompte(v)}</b><span>${l}${segF === id ? ' · afficher tout' : ''}</span></a>`).join('')}<a href="?${P}${segF === 'rdv' ? '' : '&seg=rdv'}#prospects" class="${segF === 'rdv' ? 'on' : ''}"><b>${reserves.length}</b><span>rendez-vous réservés (${nDecouverte} appel${nDecouverte > 1 ? 's' : ''} découverte, ${nPayant} payant${nPayant > 1 ? 's' : ''})${segF === 'rdv' ? ' · afficher tout' : ''}</span></a></div>
+<div class="k kf" style="margin-bottom:12px">${(SYS === 'nouveau' ? [['chaud', 'Chaud', 'chauds'], ['tiede', 'Tiède', 'tièdes (à trancher)'], ['froid', 'Froid', 'froids']] : [['chaud', 'Chaud', 'chauds'], ['tiede', 'Tiède', 'tièdes'], ['froid', 'Froid', 'froids']]).map(([id, v, l]) => `<a href="?${P}${segF === id ? '' : '&seg=' + id}#prospects" class="${segF === id ? 'on' : ''}"><b>${segCompte(v)}</b><span>${l}${segF === id ? ' · afficher tout' : ''}</span></a>`).join('')}<a href="?${P}${segF === 'rdv' ? '' : '&seg=rdv'}#prospects" class="${segF === 'rdv' ? 'on' : ''}"><b>${reserves.length}</b><span>rendez-vous réservés (${nDecouverte} appel${nDecouverte > 1 ? 's' : ''} découverte, ${nPayant} payant${nPayant > 1 ? 's' : ''})${segF === 'rdv' ? ' · afficher tout' : ''}</span></a></div>
 ${brevoErr ? `<p class="note" style="color:#FB923C">${esc(brevoErr)}</p>` : ''}${lignesP || '<p class="vide">Aucun prospect pour le moment.</p>'}</div>
 <details class="card"><summary>Remettre les statistiques à zéro</summary>
 <form method="post" action="/api/suivi" style="margin-top:12px">
