@@ -25,7 +25,7 @@ export const COLONNES = [
 const COLS = new Set(COLONNES.map(c => c[0]));
 const EOD_NOMBRES = ['prevus', 'faits', 'no_show', 'closes', 'ca', 'relances', 'r2'];
 const EOD_TEXTES = ['objections', 'notes'];
-const CHAMPS_TEXTE = ['notes', 'd_msg', 'd_r1', 'd_r2', 'd_fin', 'd_next', 'tel', 'nom', 'montant'];
+const CHAMPS_TEXTE = ['notes', 'd_msg', 'd_r1', 'd_r2', 'd_fin', 'd_next', 'tel', 'nom', 'montant', 'vendable'];
 
 function safeEqual(a, b) {
   const ha = crypto.createHash('sha256').update(String(a)).digest();
@@ -277,7 +277,7 @@ export default async function handler(req, res) {
       const v = String(b[c]).slice(0, c === 'notes' ? 5000 : 120);
       if (c.startsWith('d_') && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) continue;
       set.push(c, v);
-      if (c !== 'notes' && v !== (cur[c] || '')) hist.unshift({ t: Date.now(), a: ({ d_msg: 'Premier message', d_r1: 'Relance (J+5)', d_r2: 'Relance 2', d_fin: 'Message final', d_next: 'Prochaine relance', tel: 'Téléphone', nom: 'Nom', montant: 'Montant' })[c] + ' : ' + (v || 'effacé'), par: qui.nom });
+      if (c !== 'notes' && v !== (cur[c] || '')) hist.unshift({ t: Date.now(), a: ({ d_msg: 'Premier message', d_r1: 'Relance (J+5)', d_r2: 'Relance 2', d_fin: 'Message final', d_next: 'Prochaine relance', tel: 'Téléphone', nom: 'Nom', montant: 'Montant', vendable: 'Vendable' })[c] + ' : ' + (v || 'effacé'), par: qui.nom });
     }
     set.push('hist', JSON.stringify(hist.slice(0, 60)));
     cmds.push(['HSET', k, ...set]);
@@ -396,6 +396,7 @@ td:first-child{width:45%}
 </style></head><body>
 <header><h1>CRM <b>Swiss Propulsion</b></h1>
 <input id="q" placeholder="Rechercher un nom, un e-mail..." style="min-width:220px">
+<select id="sys" title="Ancien ou nouveau questionnaire"><option value="tous">Tous les leads</option><option value="nouveau">Nouveau système (depuis le 17/12)</option><option value="ancien">Ancien système (chaud / tiède / froid)</option></select>
 <span id="rel"></span><span style="flex:1"></span>
 <button id="eod">EOD</button><button id="exp" style="display:none">Exporter les données</button><button id="acc" style="display:none">Accès closer</button><button id="aj">+ Ajouter un prospect</button><button id="rf">Actualiser</button></header>
 <div class="tabs" id="tabs"></div><div class="board" id="b"><p class="vide">Chargement...</p></div>
@@ -448,11 +449,11 @@ const MOB=window.matchMedia('(max-width:700px)');let ONGLET='a_traiter';MOB.addE
 function dessiner(){const q=$('#q').value.trim().toLowerCase();const b=$('#b');b.textContent='';
  const tb=$('#tabs');tb.textContent='';
  if(MOB.matches){if(!COLS.some(c=>c[0]===ONGLET)&&COLS[0])ONGLET=COLS[0][0];
-  for(const[id,nom]of COLS){const n=P.filter(p=>p.col===id&&(!q||(nomDe(p)+' '+p.email).toLowerCase().includes(q))&&(!filtreRel||aRelancer(p))).length;
+  for(const[id,nom]of COLS){const n=P.filter(p=>p.col===id&&(!q||(nomDe(p)+' '+p.email).toLowerCase().includes(q))&&(!filtreRel||aRelancer(p))&&okSys(p)).length;
    tb.append(el('button',{class:id===ONGLET?'on':'',onclick:()=>{ONGLET=id;dessiner();window.scrollTo(0,0)}},nom+' · '+n))}
   const on=tb.querySelector('.on');if(on)on.scrollIntoView({inline:'center',block:'nearest'})}
  const nr=P.filter(aRelancer).length;$('#rel').textContent='';if(nr)$('#rel').append(el('span',{class:'alerte',onclick:()=>{$('#q').value='';filtreRel=!filtreRel;dessiner()}},(filtreRel?'Tout afficher · ':'')+nr+' à relancer aujourd\\'hui'));
- for(const[id,nom]of COLS){if(MOB.matches&&id!==ONGLET)continue;const liste=P.filter(p=>p.col===id&&(!q||(nomDe(p)+' '+p.email).toLowerCase().includes(q))&&(!filtreRel||aRelancer(p)));
+ for(const[id,nom]of COLS){if(MOB.matches&&id!==ONGLET)continue;const liste=P.filter(p=>p.col===id&&(!q||(nomDe(p)+' '+p.email).toLowerCase().includes(q))&&(!filtreRel||aRelancer(p))&&okSys(p));
   const l=el('div',{class:'l'});const c=el('div',{class:'col'},el('h2',{},nom,el('span',{},liste.length)),l);
   c.addEventListener('dragover',e=>{e.preventDefault();c.classList.add('drop')});c.addEventListener('dragleave',()=>c.classList.remove('drop'));
   c.addEventListener('drop',async e=>{e.preventDefault();c.classList.remove('drop');const m=e.dataTransfer.getData('text/plain');const p=P.find(x=>x.email===m);if(!p||p.col===id)return;const av=p.col;p.col=id;if(id==='contacte'&&!p.d_msg)p.d_msg=aujourd();dessiner();if(!await maj(m,{col:id})){p.col=av;dessiner()}});
@@ -460,18 +461,26 @@ function dessiner(){const q=$('#q').value.trim().toLowerCase();const b=$('#b');b
   for(const p of liste){const a=p.attr,seg=String(a.SEGMENT||'').toLowerCase();
    const k=el('div',{class:'card',draggable:'true',ondragstart:e=>e.dataTransfer.setData('text/plain',p.email),onclick:()=>ouvrir(p)},
     el('div',{class:'n'},nomDe(p)),el('div',{class:'m'},'Intérêt le '+(fd(p.cree)||'?')+(a.SOURCE||p.source?' · '+(a.SOURCE||p.source):'')),
-    el('div',{},seg?el('span',{class:'tag t-'+(seg.startsWith('chaud')?'chaud':seg.startsWith('ti')?'tiede':'froid')},a.SEGMENT):null,(p.rdv&&p.rdv.debut)?el('span',{class:'tag'},'RDV '+fdh(p.rdv.debut)+(p.rdv.type==='decouverte'?' · découverte':p.rdv.type==='payant'?' · 50 €':'')):a.RDV_RESERVE?el('span',{class:'tag',title:'Date à laquelle le rendez-vous a été réservé'},'Réservé le '+fd(a.RDV_RESERVE)):null,consTags(p),aRelancer(p)?el('span',{class:'tag t-rel'},(p.d_next?'À relancer':(etape(p)||{}).lib+' à faire')):echeance(p)?el('span',{class:'tag'},(p.d_next?'Relance':(etape(p)||{}).lib)+' le '+fd(echeance(p))):p.d_fin?el('span',{class:'tag'},'Message final envoyé'):null),
+    el('div',{},tagSeg(p),(p.rdv&&p.rdv.debut)?el('span',{class:'tag'},'RDV '+fdh(p.rdv.debut)+(p.rdv.type==='decouverte'?' · découverte':p.rdv.type==='payant'?' · 50 €':'')):a.RDV_RESERVE?el('span',{class:'tag',title:'Date à laquelle le rendez-vous a été réservé'},'Réservé le '+fd(a.RDV_RESERVE)):null,consTags(p),aRelancer(p)?el('span',{class:'tag t-rel'},(p.d_next?'À relancer':(etape(p)||{}).lib+' à faire')):echeance(p)?el('span',{class:'tag'},(p.d_next?'Relance':(etape(p)||{}).lib)+' le '+fd(echeance(p))):p.d_fin?el('span',{class:'tag'},'Message final envoyé'):null),
     waNum(a.TELEPHONE||p.tel)&&!froid(p)&&!sansWA(p)?el('a',{class:'wa',href:lienWA(p,msgWA(p)),target:'_blank',rel:'noopener',onclick:e=>{e.stopPropagation();noterWA(p)}},'WhatsApp'):null);
    l.append(k)}
   b.append(c)}}
 let filtreRel=false;
+// (17/12) Nouveau questionnaire en ligne le 17/12/2026 à 14 h 44 (La Réunion) : chaud = agenda de Théo, tiède = consultation 50 €, froid = guide
+const V3=Date.parse('2026-12-17T10:44:37Z');
+const sys=p=>p.cree&&Date.parse(p.cree)>=V3?'nouveau':'ancien';
+const okSys=p=>{const v=$('#sys').value;return v==='tous'||sys(p)===v};
+function tagSeg(p){const a=p.attr||{},seg=String(a.SEGMENT||'').toLowerCase();if(!seg)return null;const c=seg.startsWith('chaud')?'chaud':seg.startsWith('ti')?'tiede':'froid';
+ if(sys(p)==='ancien')return el('span',{class:'tag t-'+c,title:'Ancien système'},a.SEGMENT);
+ const pr=String((p.rep||{})['Priorité de rappel']||'');
+ return el('span',{class:'tag t-'+c,title:'Nouveau système'},c==='chaud'?'Théo'+(pr.includes('1')?' · priorité 1':pr.includes('2')?' · priorité 2':''):c==='tiede'?'Consultation 50 €':'Froid')}
 function champ(lab,cle,type,val,large){const i=type==='textarea'?el('textarea',{rows:'5'}):el('input',{type});i.value=val||'';i.dataset.k=cle;return el('label',large?{class:'w'}:{},lab,i)}
 function ouvrir(p){cur=p;const a=p.attr,fi=$('#fi');fi.textContent='';
  const sel=el('select',{});for(const[id,nom]of COLS){const o=el('option',{value:id},nom);if(id===p.col)o.selected=true;sel.append(o)}sel.dataset.k='col';
  const tb=el('table',{});const R=p.rep||{};for(const[q,v]of Object.entries(R))tb.append(el('tr',{},el('td',{},q),el('td',{},v)));const dejaVu=Object.keys(R).length?['MOTIVATION','SITUATION','DISTANCE','ECHEANCE','SOURCE','RDV_CHOIX']:[];for(const[k,v]of Object.entries(a)){if(['PRENOM','NOM'].includes(k)||dejaVu.includes(k)||v===''||v==null)continue;tb.append(el('tr',{},el('td',{},LIB[k]||k),el('td',{},String(v))))}
  const tel=a.TELEPHONE||p.tel||'';
  fi.append(el('h3',{},nomDe(p)),el('div',{class:'m'},p.email,tel?' · ':'',tel?el('a',{href:'tel:'+tel.replace(/\\s/g,'')},tel):null),
-  el('div',{class:'m',style:'margin-top:4px'},'Intérêt manifesté le '+(fd(p.cree)||'?')+' · ',el('a',{href:'/api/suivi?p='+encodeURIComponent(p.email),target:'_blank',rel:'noopener'},'Parcours détaillé')),
+  el('div',{class:'m',style:'margin-top:4px'},'Intérêt manifesté le '+(fd(p.cree)||'?')+(sys(p)==='nouveau'?' · nouveau système':' · ancien système')+' · ',el('a',{href:'/api/suivi?p='+encodeURIComponent(p.email),target:'_blank',rel:'noopener'},'Parcours détaillé')),
   (p.rdv&&p.rdv.debut)?el('div',{class:'m',style:'margin-top:4px;color:#FB923C'},'Rendez-vous Calendly le '+fdh(p.rdv.debut)+' (heure de Paris)'+(p.rdv.type==='decouverte'?', appel découverte':p.rdv.type==='payant'?', consultation 50 €':'')):(a.RDV_RESERVE?el('div',{class:'m',style:'margin-top:4px'},'Rendez-vous réservé sur Calendly le '+fd(a.RDV_RESERVE)+' (date et heure du rendez-vous : voir Calendly)'):''),
   consBloc(p),froid(p)?'':sansWA(p)?el('div',{class:'m',style:'margin-top:10px;color:#F87171'},'Pas d\\'accord pour SMS / WhatsApp : pas de message WhatsApp.'):waNum(tel)?(()=>{const e0=etape(p);let N=e0&&e0.le<=aujourd()?e0.n:0,QUI=ROLE==='admin'?'raphael':'theo';const t=el('textarea',{rows:'5'});t.value=msgWA(p,QUI,N);const lk=el('a',{class:'wa grand',href:lienWA(p,t.value),target:'_blank',rel:'noopener',onclick:()=>{lk.href=lienWA(p,t.value);noterWA(p,N)}},'Envoyer sur WhatsApp');t.addEventListener('input',()=>{lk.href=lienWA(p,t.value)});
    return el('div',{class:'wab'},el('div',{class:'m'},'Message WhatsApp (modifiable avant envoi)'),
@@ -479,7 +488,7 @@ function ouvrir(p){cur=p;const a=p.attr,fi=$('#fi');fi.textContent='';
      (()=>{const v=el('div',{class:'wav'});for(const[n,l]of [[0,'Premier message'],[1,'Relance (J+5)']]){const bt=el('button',{class:n===N?'on':'',onclick:()=>{N=n;t.value=msgWA(p,QUI,N);lk.href=lienWA(p,t.value);v.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===bt))}},l);v.append(bt)}return v})(),
      e0?el('div',{class:'m',style:'margin-top:6px'},e0.lib+(e0.le<=aujourd()?" à envoyer aujourd'hui":' prévue le '+fd(e0.le))):null,t,lk)})():el('div',{class:'m',style:'margin-top:10px'},'Pas de numéro de téléphone pour WhatsApp.'),
   el('div',{class:'g'},el('label',{class:'w'},'Colonne',sel),champ('Premier message','d_msg','date',p.d_msg),champ('Relance (J+5)','d_r1','date',p.d_r1),champ('Prochaine relance (alerte)','d_next','date',p.d_next),
-   p.brevo?null:champ('Nom','nom','text',p.nom),p.brevo?null:champ('Téléphone','tel','text',p.tel),champ('Montant closé (€)','montant','text',p.montant),champ('Notes','notes','textarea',p.notes,true)),
+   p.brevo?null:champ('Nom','nom','text',p.nom),p.brevo?null:champ('Téléphone','tel','text',p.tel),(()=>{const v=el('select',{});for(const[k,l]of [['','Pas encore noté'],['oui','Oui'],['non','Non']]){const o=el('option',{value:k},l);if(k===(p.vendable||''))o.selected=true;v.append(o)}v.dataset.k='vendable';return el('label',{},'Vendable (après l’appel)',v)})(),champ('Montant closé (€)','montant','text',p.montant),champ('Notes','notes','textarea',p.notes,true)),
   Object.keys(a).length||p.rep?el('div',{},el('div',{class:'m',style:'margin-top:14px'},'Réponses au questionnaire'),tb):'',
   (p.hist||[]).length?el('div',{class:'h'},...p.hist.map(h=>el('div',{},new Date(h.t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+h.a+(h.par?' ('+h.par+')':'')))):'',
   el('div',{class:'act'},el('button',{onclick:fermer},'Fermer'),el('button',{class:'p',onclick:enregistrer},'Enregistrer')));
@@ -489,7 +498,7 @@ async function enregistrer(){if(!cur)return;const d={};for(const i of $('#fi').q
  if(await maj(cur.email,d)){Object.assign(cur,d);fermer();charger()}}
 $('#f').addEventListener('click',e=>{if(e.target.id==='f')fermer()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')fermer()});
-$('#q').addEventListener('input',dessiner);$('#rf').addEventListener('click',charger);
+$('#q').addEventListener('input',dessiner);$('#sys').addEventListener('change',dessiner);$('#rf').addEventListener('click',charger);
 $('#aj').addEventListener('click',async()=>{const email=(prompt('E-mail du prospect :')||'').trim().toLowerCase();if(!email)return;const nom=prompt('Nom du prospect :')||'';const source=prompt('Source (LinkedIn, message, recommandation...) :','LinkedIn')||'Ajout manuel';if(await maj(email,{ajout:1,nom,source,col:'a_traiter'}))charger()});
 $('#acc').addEventListener('click',()=>{const fi=$('#fi');fi.textContent='';cur=null;const zone=el('div',{class:'m',style:'margin-top:12px'});
  fi.append(el('h3',{},'Accès closer'),el('div',{class:'m'},CLOSER?'Accès actif pour l’identifiant : '+CLOSER:'Aucun closer n’a encore d’accès.'),
@@ -525,10 +534,10 @@ async function ouvrirEOD(dateChoisie){const fi=$('#fi');fi.textContent='';cur=nu
 $('#eod').addEventListener('click',()=>ouvrirEOD());
 // ---------- Export : tous les prospects du CRM en fichier CSV (ouvrable dans Excel) ----------
 function exporter(){const nomCol=Object.fromEntries(COLS);const d=t=>t?new Date(t).toLocaleString('fr-FR',{timeZone:'Europe/Paris'}):'';
- const FIXES=['Arrivé le','Prénom','Nom','E-mail','Téléphone','Profil','Colonne','Source','Où il en est','Situation','Échéance','Distance','Choix au rendez-vous','Rendez-vous','Type de rendez-vous','Premier message','Relance 1','Relance 2','Prochaine relance','Montant','Notes'];
+ const FIXES=['Arrivé le','Système','Vendable','Prénom','Nom','E-mail','Téléphone','Profil','Colonne','Source','Où il en est','Situation','Échéance','Distance','Choix au rendez-vous','Rendez-vous','Type de rendez-vous','Premier message','Relance 1','Relance 2','Prochaine relance','Montant','Notes'];
  const repK=[...new Set(P.flatMap(p=>Object.keys(p.rep||{})))].filter(k=>!FIXES.some(f=>f.toLowerCase()===String(k).toLowerCase()));
- const T=['Arrivé le','Prénom','Nom','E-mail','Téléphone','Profil','Colonne','Source','Où il en est','Situation','Échéance','Distance','Choix au rendez-vous','Rendez-vous','Type de rendez-vous','Premier message','Relance 1','Relance 2','Prochaine relance','Montant','Notes',...repK];
- const L=P.map(p=>{const a=p.attr||{};return [d(p.cree),a.PRENOM||'',a.NOM||p.nom||'',p.email,a.TELEPHONE||p.tel||'',a.SEGMENT||'',nomCol[p.col]||p.col||'',a.SOURCE||'',a.MOTIVATION||'',a.SITUATION||'',a.ECHEANCE||'',a.DISTANCE||'',a.RDV_CHOIX||'',p.rdv&&p.rdv.debut?d(p.rdv.debut):'',p.rdv?(p.rdv.type==='decouverte'?'Appel découverte':p.rdv.type?'Payant 50 €':''):'',p.d_msg||'',p.d_r1||'',p.d_r2||'',p.d_next||'',p.montant||'',p.notes||'',...repK.map(k=>(p.rep||{})[k]||'')]});
+ const T=['Arrivé le','Système','Vendable','Prénom','Nom','E-mail','Téléphone','Profil','Colonne','Source','Où il en est','Situation','Échéance','Distance','Choix au rendez-vous','Rendez-vous','Type de rendez-vous','Premier message','Relance 1','Relance 2','Prochaine relance','Montant','Notes',...repK];
+ const L=P.map(p=>{const a=p.attr||{};return [d(p.cree),sys(p)==='nouveau'?'Nouveau':'Ancien',p.vendable||'',a.PRENOM||'',a.NOM||p.nom||'',p.email,a.TELEPHONE||p.tel||'',a.SEGMENT||'',nomCol[p.col]||p.col||'',a.SOURCE||'',a.MOTIVATION||'',a.SITUATION||'',a.ECHEANCE||'',a.DISTANCE||'',a.RDV_CHOIX||'',p.rdv&&p.rdv.debut?d(p.rdv.debut):'',p.rdv?(p.rdv.type==='decouverte'?'Appel découverte':p.rdv.type?'Payant 50 €':''):'',p.d_msg||'',p.d_r1||'',p.d_r2||'',p.d_next||'',p.montant||'',p.notes||'',...repK.map(k=>(p.rep||{})[k]||'')]});
  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
  const csv='\\ufeff'+[T,...L].map(r=>r.map(q).join(';')).join('\\r\\n');
  const u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=el('a',{href:u,download:'crm-prospects-'+new Date().toISOString().slice(0,10)+'.csv'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}

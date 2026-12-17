@@ -35,7 +35,7 @@ const LIB = {
 };
 // Choix au rendez-vous selon le profil : « réserver maintenant » = appel découverte pour un chaud, consultation payante sinon
 const libRdv = (v, seg) => v === 'rdv_now' && /^chaud$/i.test(String(seg || '')) ? 'Appel découverte' : ((LIB.rdv && LIB.rdv[v]) || v);
-const QUESTIONS = [['motivation', 'Où en est votre projet'], ['poste', 'Votre poste'], ['situation', 'Votre situation'], ['distance', 'Distance'], ['echeance', 'Quand partir'], ['recherche', 'Ce que vous cherchez'], ['rdv', 'Choix au rendez-vous'], ['source', 'Comment ils vous ont connu']];
+const QUESTIONS = [['motivation', "Ce qu'il a déjà fait (avant : où en est son projet)"], ['poste', 'Son statut'], ['recherche', 'Ce qui lui serait le plus utile (avant : ce qu\'il cherche)'], ['situation', 'Sa situation'], ['distance', 'Distance'], ['echeance', 'Quand partir (ancien système)'], ['rdv', 'Choix au rendez-vous'], ['source', 'Comment ils vous ont connu']];
 const CLICS = [
   ['guide', "Guide téléchargé (fin du tunnel)"], ['vers_offre', "Tunnel → page offre"], ['plus_tard_calendly', "« Plus tard » sous l'agenda (ancien)"], ['rappel_demande', "« Rappelez-moi » sous l'agenda"], ['consultation_payante', "Tiède → consultation 50 €"], ['retour_decouverte', "Tiède → retour appel découverte"],
   ['calculateur', "Calculateur de salaire"], ['offre_vers_test', "Page offre → « Faire le test »"], ['offre_calendly', "Page offre → réserver la consultation"],
@@ -159,13 +159,20 @@ export default async function handler(req, res) {
   if (okDate(au) && !okDate(du)) du = au;
   const plage = okDate(du) && okDate(au);
   if (plage && du > au) [du, au] = [au, du];
+  // (17/12) Ancien système (chaud / tiède / froid) ou nouveau questionnaire (en ligne le 17/12 à 14 h 44, La Réunion)
+  const V3 = '2026-12-17T10:44:37Z', JOUR_V3 = '2026-12-17';
+  const SYS = ['ancien', 'nouveau'].includes(url.searchParams.get('sys')) ? url.searchParams.get('sys') : '';
   const jours = [];
   if (plage) {
     for (let t = Date.parse(au + 'T12:00:00Z'); t >= Date.parse(du + 'T12:00:00Z') && jours.length < 400; t -= 864e5) jours.push(new Date(t).toISOString().slice(0, 10));
   } else {
     for (let n = 0; n < nbJours; n++) jours.push(jour(new Date(Date.now() - n * 864e5)));
   }
-  const P = plage ? `du=${du}&au=${au}` : `j=${nbJours}`;
+  // Statistiques anonymes : comptées par jour, donc le 17/12 (jour du changement) compte dans les deux systèmes
+  if (SYS) { const gard = jours.filter(j => SYS === 'ancien' ? j <= JOUR_V3 : j >= JOUR_V3); jours.length = 0; jours.push(...(gard.length ? gard : [JOUR_V3])); }
+  const P = (plage ? `du=${du}&au=${au}` : `j=${nbJours}`) + (SYS ? '&sys=' + SYS : '');
+  const NOMS_V3 = { Chaud: 'Théo', 'Tiède': 'Consultation 50 €', Froid: 'Froid' };
+  const libSeg = x => SYS === 'nouveau' ? (NOMS_V3[x] || x) : x;
   const fr = x => x.split('-').reverse().join('/');
   const libPeriode = plage ? (du === au ? 'le ' + fr(du) : 'du ' + fr(du) + ' au ' + fr(au)) : '';
 
@@ -236,7 +243,7 @@ export default async function handler(req, res) {
 
   const sources = barres(pref('src:'), visites, '#4FC3F7');
   const appareils = barres(pref('dev:'), visites, '#B388FF');
-  const profils = barres([['Chaud', U['fin:chaud']], ['Tiède', U['fin:tiede']], ['Froid', U['fin:froid']]].filter(r => r[1]), U['fin'], '#F26C0D');
+  const profils = barres([[libSeg('Chaud'), U['fin:chaud']], [libSeg('Tiède'), U['fin:tiede']], [libSeg('Froid'), U['fin:froid']]].filter(r => r[1]), U['fin'], '#F26C0D');
   const finRdv = barres(pref('fin_rdv:').map(([k, n]) => { const [s, r] = k.split(':'); return [`${{ chaud: 'Chaud', tiede: 'Tiède', froid: 'Froid' }[s] || s} → ${libRdv(r, s)}`, n]; }), 0, '#7ED957');
   const clics = barres(CLICS.map(([k, l]) => [l, H['clic:' + k] || 0]).filter(r => r[1]), 0, '#EC5F9A');
   const ov = U['visite:offre'] || 0;
@@ -266,6 +273,7 @@ export default async function handler(req, res) {
   }
   const jourRdv = c => { const o = RDV[c.email] || {}; if (!o.debut) return ''; try { return jour(new Date(o.debut)); } catch { return ''; } };
   // Plage : prospects arrivés pendant la plage, ou dont le rendez-vous tombe dans la plage (utile pour les jours à venir)
+  if (SYS) prospects = prospects.filter(c => { const t = c.dateInteret || c.createdAt || ''; return SYS === 'nouveau' ? t >= V3 : t < V3; });
   if (plage) { const dans = c => { const r = jourRdv(c); if (r && r >= du && r <= au) return true; try { const j = jour(new Date(c.dateInteret || c.createdAt)); return j >= du && j <= au; } catch { return false; } }; prospects = prospects.filter(dans); }
   // Filtre par profil (cases chauds / tièdes / froids cliquables)
   const SEGS = { chaud: 'Chaud', tiede: 'Tiède', froid: 'Froid' };
@@ -287,7 +295,7 @@ export default async function handler(req, res) {
     const rdvCell = segF === 'rdv' ? `<td>${typeRdv(c) === 'decouverte' ? '<span class="seg tiede">Appel découverte</span>' : '<span class="seg chaud">Payant 50 €</span>'}${dateRdv(c) ? ' ' + esc(dateRdv(c)) : ''}</td>` : '';
     const revenu = c.dateInteret && c.createdAt && c.dateInteret.slice(0, 10) !== c.createdAt.slice(0, 10) ? ' <span title="Déjà venu le ' + esc(c.createdAt.slice(0, 10)) + '" style="color:var(--m)">(revenu)</span>' : '';
     const heure = (() => { try { return new Date(c.dateInteret || c.createdAt).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } })();
-    return `<tr><td>${esc(heure)}${revenu}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=${plage ? 30 : nbJours}">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(seg)}</span></td>${rdvCell}<td>${esc(a.RDV_CHOIX || '')}</td><td>${esc(a.ETAPE || '')}</td></tr>`;
+    return `<tr><td>${esc(heure)}${revenu}</td><td><a href="?p=${encodeURIComponent(c.email)}&j=${plage ? 30 : nbJours}">${esc([a.PRENOM, a.NOM].filter(Boolean).join(' ') || c.email)}</a></td><td>${esc(a.SMS || a.TELEPHONE || a.TEL || '')}</td><td>${esc(c.email)}</td><td><span class="seg ${esc(seg.toLowerCase().replace('è', 'e'))}">${esc(libSeg(seg))}</span></td>${rdvCell}<td>${esc(a.RDV_CHOIX || '')}</td><td>${esc(a.ETAPE || '')}</td></tr>`;
   };
   // Accordéon : un bloc par jour (heure de Paris), le plus récent ouvert
   const jourDe = c => { try { return jour(new Date(c.dateInteret || c.createdAt)); } catch { return ''; } };
@@ -306,10 +314,24 @@ export default async function handler(req, res) {
     return `<details class="jourp"${ouvert ? ' open' : ''}><summary><b>${esc(libJour(j))}${j === ajd ? " (aujourd'hui)" : ''}</b> · ${liste.length} prospect${liste.length > 1 ? 's' : ''}${detail ? ' <span>(' + esc(detail) + ')</span>' : ''}</summary>${liste.length ? `<table class="resp">${enTete}${liste.map(ligneP).join('')}</table>` : '<p class="vide">Aucun prospect pour l\'instant aujourd\'hui.</p>'}</details>`;
   }).join('');
   const segCompte = s => prospects.filter(c => A(c).SEGMENT === s).length;
+  // Nouveau système : ce qu'ils veulent, priorité de rappel, pourquoi froid, vendable (noté par le closer dans le CRM)
+  let triV3 = '';
+  if (SYS === 'nouveau' && redisConfig() && prospects.length) {
+    try {
+      const mails = prospects.slice(0, 400).map(c => String(c.email).toLowerCase());
+      const r = await pipeline(mails.flatMap(e => [['HGET', 'lead:' + e, 'r'], ['HGET', 'crm:' + e, 'vendable']]));
+      const cpt = {}; const add = (g, k) => { if (!k) return; cpt[g] = cpt[g] || {}; cpt[g][k] = (cpt[g][k] || 0) + 1; };
+      mails.forEach((e, i) => { let o = {}; try { o = JSON.parse(r[2 * i] || '{}'); } catch {} add('besoin', LIB.recherche[o.recherche] || o.recherche); add('prio', o.priorite ? 'Priorité ' + o.priorite : ''); add('froid', ({ besoin_infos: 'Veut des informations', besoin_relation: 'Veut des contacts recruteurs', rien_fait: 'Rien de concret encore' })[o.froid_raison]); add('vend', r[2 * i + 1] === 'oui' ? 'Vendable : oui' : r[2 * i + 1] === 'non' ? 'Vendable : non' : ''); });
+      const bloc = (g, c) => { const o = cpt[g] || {}; const t = Object.values(o).reduce((a, b) => a + b, 0); return barres(Object.entries(o).sort((a, b) => b[1] - a[1]), t, c); };
+      const tb = Object.values(cpt.besoin || {}).reduce((a, b) => a + b, 0);
+      const alerte = Object.entries(cpt.besoin || {}).filter(([, n]) => tb >= 10 && (n / tb > 0.8 || n / tb < 0.05)).map(([k]) => k);
+      triV3 = `<div class="g2"><div class="card"><h2>Ce qui leur serait le plus utile</h2>${bloc('besoin', '#F26C0D')}${alerte.length ? `<p class="note" style="color:#FB923C">Alerte : « ${esc(alerte.join(' », « '))} » au-dessus de 80 % ou sous 5 %, la question trie mal.</p>` : ''}</div><div class="card"><h2>Priorité de rappel (agenda de Théo)</h2>${bloc('prio', '#FB923C')}<h2 style="margin-top:16px">Pourquoi froid</h2>${bloc('froid', '#93C5FD')}<h2 style="margin-top:16px">Vendable (noté par Théo)</h2>${bloc('vend', '#4ADE80')}</div></div>`;
+    } catch {}
+  }
 
   const auj = jour();
-  const periode = [1, 7, 30, 90].map(n => `<a href="?j=${n}" class="${!plage && n === nbJours ? 'on' : ''}">${n === 1 ? "Aujourd'hui" : n + ' jours'}</a>`).join('')
-    + `<form method="get" class="cal${plage ? ' on' : ''}"><label>Du <input type="date" name="du" value="${plage ? du : jours[jours.length - 1]}"></label><label>au <input type="date" name="au" value="${plage ? au : auj}"></label><button>Afficher</button></form>`;
+  const periode = [1, 7, 30, 90].map(n => `<a href="?j=${n}${SYS ? '&sys=' + SYS : ''}" class="${!plage && n === nbJours ? 'on' : ''}">${n === 1 ? "Aujourd'hui" : n + ' jours'}</a>`).join('')
+    + `<form method="get" class="cal${plage ? ' on' : ''}"><label>Du <input type="date" name="du" value="${plage ? du : jours[jours.length - 1]}"></label><label>au <input type="date" name="au" value="${plage ? au : auj}"></label>${SYS ? `<input type="hidden" name="sys" value="${SYS}">` : ''}<button>Afficher</button></form>`;
   const alerte = !redisOk ? `<div class="alerte">Le suivi anonyme n'est pas encore branché : connecte Upstash Redis au projet dans Vercel (Storage), puis redéploie. Les prospects ci-dessous fonctionnent déjà.</div>` : erreur ? `<div class="alerte">${esc(erreur)}</div>` : '';
 
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Suivi · Swiss Propulsion</title>
@@ -349,6 +371,9 @@ table.resp td[data-l=""]::before{content:none}
 <h1>Swiss <span>Propulsion</span> · Suivi du tunnel</h1>
 <p class="sub">Nouveau tunnel et page offre. Visiteurs anonymes, prospects depuis le ${esc(DEBUT.split('-').reverse().join('/'))}.</p>
 <div class="per">${periode}<a href="/lien">Créer un lien de post</a></div>
+<div class="per">${[['', 'Tous'], ['ancien', 'Ancien système (chaud / tiède / froid, avant le 17/12)'], ['nouveau', 'Nouveau système (depuis le 17/12)']].map(([v, l]) => `<a href="?${plage ? `du=${du}&au=${au}` : `j=${nbJours}`}${v ? '&sys=' + v : ''}" class="${SYS === v ? 'on' : ''}">${l}</a>`).join('')}</div>
+${SYS ? `<p class="note">${SYS === 'nouveau' ? 'Nouveau système : chaud = agenda de Théo, tiède = consultation 50 €, froid = guide. ' : 'Ancien système : questionnaire à 6 questions, chaud / tiède / froid. '}Prospects séparés à l'heure près ; les statistiques anonymes sont comptées par jour, donc le 17/12 apparaît dans les deux.</p>` : ''}
+${triV3}
 ${alerte}
 <div class="k">
  <div><b>${visites}</b><span>visiteurs du tunnel</span></div>
@@ -371,7 +396,7 @@ ${graphe ? `<div class="card"><h2>Jour par jour</h2>${graphe}</div>` : ''}
 <div class="card"><h2>Questions posées à l'assistant</h2>${questions}</div>
 ${aVenir}
 <div class="card" id="prospects"><h2>Prospects du nouveau tunnel${plage ? " " + esc(libPeriode) : ""} (${segF === 'rdv' ? affiches.length + ' avec rendez-vous réservé : ' + nDecouverte + ' appel' + (nDecouverte > 1 ? 's' : '') + ' découverte' + ', ' + nPayant + ' payant' + (nPayant > 1 ? 's' : '') + ' sur ' + prospects.length : segF ? affiches.length + ' ' + SEGS[segF].toLowerCase() + (affiches.length > 1 ? 's' : '') + ' sur ' + prospects.length : prospects.length})</h2>
-<div class="k kf" style="margin-bottom:12px">${[['chaud', 'Chaud', 'chauds'], ['tiede', 'Tiède', 'tièdes'], ['froid', 'Froid', 'froids']].map(([id, v, l]) => `<a href="?${P}${segF === id ? '' : '&seg=' + id}#prospects" class="${segF === id ? 'on' : ''}"><b>${segCompte(v)}</b><span>${l}${segF === id ? ' · afficher tout' : ''}</span></a>`).join('')}<a href="?${P}${segF === 'rdv' ? '' : '&seg=rdv'}#prospects" class="${segF === 'rdv' ? 'on' : ''}"><b>${reserves.length}</b><span>rendez-vous réservés (${nDecouverte} appel${nDecouverte > 1 ? 's' : ''} découverte, ${nPayant} payant${nPayant > 1 ? 's' : ''})${segF === 'rdv' ? ' · afficher tout' : ''}</span></a></div>
+<div class="k kf" style="margin-bottom:12px">${(SYS === 'nouveau' ? [['chaud', 'Chaud', 'pour Théo'], ['tiede', 'Tiède', 'consultation 50 €'], ['froid', 'Froid', 'froids']] : [['chaud', 'Chaud', 'chauds'], ['tiede', 'Tiède', 'tièdes'], ['froid', 'Froid', 'froids']]).map(([id, v, l]) => `<a href="?${P}${segF === id ? '' : '&seg=' + id}#prospects" class="${segF === id ? 'on' : ''}"><b>${segCompte(v)}</b><span>${l}${segF === id ? ' · afficher tout' : ''}</span></a>`).join('')}<a href="?${P}${segF === 'rdv' ? '' : '&seg=rdv'}#prospects" class="${segF === 'rdv' ? 'on' : ''}"><b>${reserves.length}</b><span>rendez-vous réservés (${nDecouverte} appel${nDecouverte > 1 ? 's' : ''} découverte, ${nPayant} payant${nPayant > 1 ? 's' : ''})${segF === 'rdv' ? ' · afficher tout' : ''}</span></a></div>
 ${brevoErr ? `<p class="note" style="color:#FB923C">${esc(brevoErr)}</p>` : ''}${lignesP || '<p class="vide">Aucun prospect pour le moment.</p>'}</div>
 <details class="card"><summary>Remettre les statistiques à zéro</summary>
 <form method="post" action="/api/suivi" style="margin-top:12px">
